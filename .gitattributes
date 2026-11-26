@@ -1,0 +1,24 @@
+# 让 git 对整个仓库「逐字节原样」存取，不做任何换行转换。
+#
+# 为什么：这里的 .bat 是 GBK(936) 编码 + CRLF，是给中文 Windows 的 cmd 读的；
+# git 的 autocrlf（GitHub Desktop 默认开着）会把换行改掉，脚本就坏了，
+# 仓库里的自测（test-p5.mjs）也会因此失败。另外大量代码和测试是按 CRLF 核对过的，
+# 保持原样最稳：任何人 clone 下来都和作者机器上的文件一个字节不差。
+* -text
+
+# 视频和图片：按二进制处理（不显示行级差异、不做合并）。
+*.mp4  binary
+*.webm binary
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.webp binary
+*.ico  binary
+*.wav  binary
+*.mp3  binary
+*.zip  binary
+*.ttf  binary
+*.otf  binary
+*.woff binary
+*.woff2 binary

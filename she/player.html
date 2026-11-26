@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>她 · 她的房间</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{--bg:#06090e}
+  html,body{height:100%;background:var(--bg);color:#c6d8e9;overflow:hidden;
+    font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+  #stage{position:absolute;inset:0;overflow:hidden}
+  /* 两个 <video> 叠在一起轮流当前台。任何一个都不许带自己的底色 —— 露出底色就是那几帧黑影。 */
+  #stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;
+    background:transparent;transform-origin:40% 54%;transition:transform .18s ease-out;opacity:0}
+  /* 循环点/seek 那一瞬解码器里没有帧：把当前画面冻在这张 canvas 上盖住，新帧到了再收掉。 */
+  #freeze{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;z-index:9;
+    opacity:0;pointer-events:none}
+  /* 电脑前收到消息：镜头向她轻推，表示她注意到了你，不切场景。 */
+  #stage.attention video{animation:push .7s ease-in-out}
+  @keyframes push{
+    0%{transform:scale(1)}
+    42%{transform:scale(var(--push,1.055))}
+    62%{transform:scale(var(--push,1.055))}
+    100%{transform:scale(1)}
+  }
+  /* 她的觉察：不抢戏，淡淡一行，说完自己淡掉。 */
+  #aware{position:absolute;left:0;right:0;bottom:118px;text-align:center;
+    font-size:14px;line-height:1.8;color:#e2eefa;font-weight:500;opacity:0;transition:opacity .7s ease;
+    text-shadow:0 1px 6px #000,0 2px 18px rgba(0,0,0,.95),0 0 40px rgba(0,0,0,.8);
+    pointer-events:none;padding:0 60px;letter-spacing:.5px}
+  #aware.show{opacity:1}
+  #hud{position:absolute;left:0;right:0;bottom:0;padding:34px 16px 14px;
+    background:linear-gradient(transparent,rgba(4,7,11,.92));transition:opacity .25s}
+  #hud.hide{opacity:0;pointer-events:none}
+  #line{display:flex;gap:12px;align-items:baseline;font-size:12px;color:#7990a7;margin-bottom:9px;flex-wrap:wrap}
+  #state{color:#e1efff;font-size:14px;padding:2px 8px;border-radius:5px;
+    background:rgba(120,170,225,.12);transition:background .2s,color .2s}
+  #state.flash{background:#3d6ea8;color:#fff}
+  #spot{color:#8fa8c0}
+  #task{color:#d8a75c}
+  #auto{color:#6d8299}
+  #presence.off{color:#b98b68}
+  #presence.warn{color:#d8a75c}
+  #presence.on{color:#72c69a}
+  #buttons{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:8px}
+  button{font:inherit;font-size:12px;color:#b9d0e5;background:rgba(100,150,205,.1);
+    border:1px solid rgba(125,170,220,.25);border-radius:6px;padding:7px 12px;cursor:pointer}
+  button:hover{background:rgba(100,150,205,.22);color:#fff}
+  button.say{background:rgba(216,167,92,.1);border-color:rgba(216,167,92,.3);color:#e2c896}
+  button.say:hover{background:rgba(216,167,92,.22);color:#fff}
+  #cmdrow{display:flex;gap:7px}
+  #cmd{flex:1;min-width:160px;font:inherit;font-size:12.5px;color:#dceaf7;
+    background:rgba(255,255,255,.05);border:1px solid rgba(125,170,220,.22);
+    border-radius:6px;padding:7px 11px;outline:none}
+  #cmd:focus{border-color:rgba(140,190,240,.5);background:rgba(255,255,255,.08)}
+  #cmd::placeholder{color:#54697f}
+  #tip{position:absolute;right:12px;top:10px;font-size:11px;color:#41556b}
+  #error{position:absolute;left:14px;top:12px;max-width:80%;color:#ffb0a6;font-size:13px;white-space:pre-wrap}
+  #heard{position:absolute;left:14px;top:38px;font-size:11.5px;color:#8fa8c0;
+    text-shadow:0 1px 6px rgba(0,0,0,.9)}
+</style>
+</head>
+<body>
+<div id="stage">
+  <video id="va" muted playsinline preload="auto"></video>
+  <video id="vb" muted playsinline preload="auto"></video>
+  <canvas id="freeze" width="1280" height="730"></canvas>
+</div>
+<div id="aware"></div>
+<div id="tip">H 隐藏面板 · 直接打字跟她说</div>
+<div id="error"></div>
+<div id="heard"></div>
+<div id="hud">
+  <div id="line">
+    <span id="state">加载中</span><span id="clip"></span><span id="spot"></span>
+    <span id="task"></span><span id="auto"></span><span id="time"></span>
+    <span id="presence" class="off">意识未连接</span><span id="event"></span>
+  </div>
+  <div id="buttons">
+    <button class="say" data-text="打开电脑看会抖音吧">「打开电脑看会抖音吧」</button>
+    <button class="say" data-text="让她休息">「让她休息」</button>
+    <button data-action="phone">模拟 QQ 消息 · 看手机</button>
+    <button data-action="desk">看看电脑</button>
+    <button data-action="rest">回床上躺着</button>
+  </div>
+  <div id="cmdrow">
+    <input id="cmd" placeholder="跟她说句话…（回车发送）" autocomplete="off" spellcheck="false">
+    <button id="send">说</button>
+  </div>
+</div>
+<script type="module">
+import { SheEngine } from './engine.mjs';
+import { RoomMind } from './room.mjs';
+import { TaskBridge, onHostCommand } from './plugins.mjs';
+import { parseCommand, normalize } from './commands.mjs';
+
+const $ = id => document.getElementById(id);
+const stage = $('stage');
+let engine = null;
+let model = null;
+let room = null;
+let bridge = null;
+let lastPresenceId = 0;
+let presenceStarted = false;
+let demoId = 1;
+let cutName = null;
+let cutWatchdog = 0;
+let awareTimer = 0;
+let lastCmdId = 0;
+let cmdStarted = false;
+
+function endCut() {
+  if (!cutName) return;
+  cutName = null;
+  clearTimeout(cutWatchdog);
+  stage.classList.remove('attention');
+  engine?.endCut();
+}
+
+function startCut(name) {
+  const conf = model.cutaways?.[name];
+  if (!conf) { engine.endCut(); return; }
+  cutName = name;
+  if (conf.type === 'effect') {
+    stage.style.setProperty('--push', String(conf.scale || 1.055));
+    stage.classList.remove('attention');
+    void stage.offsetWidth; // 强制重排，保证连续两次也能重放
+    stage.classList.add('attention');
+    clearTimeout(cutWatchdog);
+    cutWatchdog = setTimeout(endCut, conf.ms || 1400);
+    return;
+  }
+  engine.endCut();
+}
+
+function fail(error) {
+  $('error').textContent = String(error?.stack || error);
+  console.error(error);
+}
+
+// 她说了一句：淡入，几秒后自己淡掉。不抢画面。
+function paintAwareness(text, holdMs = 6000) {
+  if (!text) return;
+  const el = $('aware');
+  el.textContent = text;
+  el.classList.add('show');
+  clearTimeout(awareTimer);
+  awareTimer = setTimeout(() => el.classList.remove('show'), holdMs);
+}
+
+// 没听懂就如实说没听懂 —— 不要猜一个动作演给她看。
+function showHeard(parsed) {
+  const el = $('heard');
+  if (!parsed) { el.textContent = ''; return; }
+  el.textContent = parsed.ok
+    ? `听懂了：${parsed.label}${parsed.task ? ` · ${parsed.task}` : ''}`
+    : `没听懂这句话（试试：打开电脑看会抖音吧 / 让她休息）`;
+  clearTimeout(showHeard.timer);
+  showHeard.timer = setTimeout(() => { el.textContent = ''; }, 4000);
+}
+
+// 一句话 -> 演出。指令、QQ 消息、宿主 postMessage 都走这里。
+function dispatch(input) {
+  if (!engine) return null;
+  const parsed = parseCommand(input, model);
+  showHeard(parsed);
+  if (!parsed.ok) return parsed;
+  room?.noteInput();
+  const event = { type: parsed.type, task: parsed.task ?? null, id: `cmd-${demoId++}`, text: parsed.text };
+  engine.handleEvent(event);
+  if (parsed.type !== 'phone') {
+    // 指令本身不推镜，但要给一句"她听见了"的反馈：沿用 look 的轻推。
+    engine.requestCut('look');
+  }
+  return parsed;
+}
+
+function localEvent(type) {
+  if (!engine) return;
+  room?.noteInput();
+  engine.handleEvent({ type, id: `demo-${demoId++}` });
+}
+
+// >>> stage-core
+// 双缓冲舞台：两个 <video> 轮流当前台，另一个在后台悄悄 load。两条"黑影"来源分开治：
+// 换片段 —— 新 src 只装到后台元素上，前台照常播；等后台 loadeddata + seeked 之后才换到
+//           前台，所以任何一帧都至少有一个元素是亮的，不会露出页面底色。
+// 循环点 —— engine 靠 seek(0) 回到衔接帧，而 seek 那一瞬解码器里没有帧。seek 之前先把
+//           前台当前画面 drawImage 到 canvas 上盖住，新帧(timeupdate)到了再收掉。
+// 这段原文会被 test-double-buffer.mjs 抠出来直接跑，不要依赖模块作用域外的东西。
+function createStage({ videos, canvas, ctx }) {
+  const READY_SEEK_MS = 250;    // loadeddata 之后等 seeked：浏览器本来停在 0s 时不会补 seeked
+  const READY_GUARD_MS = 8000;  // 后台怎么也解不出来时，也不能让引擎永远等不到 _awaitReady
+  const FREEZE_MS = 300;        // 冻帧兜底收起时间
+  let front = 0;
+  let pending = null;           // 正在等后台准备的那个切换
+  let unfreeze = 0;
+
+  const fg = () => videos[front];
+  const bg = () => videos[1 - front];
+
+  function show(el, on) {
+    el.style.opacity = on ? '1' : '0';
+    el.style.zIndex = on ? '2' : '1';
+  }
+
+  for (let i = 0; i < videos.length; i += 1) show(videos[i], i === 0);
+  canvas.style.opacity = '0';
+
+  function paintFreeze() {
+    const v = fg();
+    const w = v.videoWidth | 0;
+    const h = v.videoHeight | 0;
+    if (!w || !h || !ctx) return false;
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
+    try { ctx.drawImage(v, 0, 0, w, h); } catch { return false; }
+    return true;
+  }
+
+  function hideFreeze() {
+    if (unfreeze) { clearTimeout(unfreeze); unfreeze = 0; }
+    canvas.style.opacity = '0';
+  }
+
+  // 冻帧 -> seek -> 新帧到了再收。顺序不能反：先露底色就晚了。
+  function freezeAcrossSeek(v, seek) {
+    if (paintFreeze()) canvas.style.opacity = '1';
+    if (unfreeze) { clearTimeout(unfreeze); unfreeze = 0; }
+    const off = () => {
+      v.removeEventListener('seeked', onSeeked);
+      v.removeEventListener('timeupdate', onTick);
+      if (unfreeze) { clearTimeout(unfreeze); unfreeze = 0; }
+    };
+    const onTick = () => { off(); hideFreeze(); };
+    const onSeeked = () => {
+      v.removeEventListener('seeked', onSeeked);
+      v.addEventListener('timeupdate', onTick, { once: true });
+    };
+    v.addEventListener('seeked', onSeeked, { once: true });
+    seek();
+    unfreeze = setTimeout(() => { off(); hideFreeze(); }, FREEZE_MS);
+  }
+
+  // 后台就绪了才换：先把新画面点亮，再熄旧的 —— 中间没有"两个都透明"的一帧。
+  function settle(p) {
+    if (p !== pending || !p.data || !p.seeked) return;
+    pending = null;
+    p.clear();
+    const outgoing = fg();
+    const incoming = p.el;
+    front = videos.indexOf(incoming);
+    show(incoming, true);
+    outgoing.pause();
+    show(outgoing, false);
+    const ready = adapter._awaitReady;
+    adapter._awaitReady = null;
+    if (ready) ready();
+  }
+
+  function arm(p) {
+    const el = p.el;
+    const onData = () => {
+      if (p.data) return;
+      p.data = true;
+      clearTimeout(p.timer);
+      // 解出首帧后把解码头归零：换到前台时画面必须已经是首帧。
+      try { el.currentTime = 0; } catch { p.seeked = true; settle(p); }
+      p.timer = setTimeout(() => { p.seeked = true; settle(p); }, READY_SEEK_MS);
+    };
+    const onSeeked = () => {
+      if (!p.data) return;
+      p.seeked = true;
+      clearTimeout(p.timer);
+      settle(p);
+    };
+    el.addEventListener('loadeddata', onData);
+    el.addEventListener('canplay', onData);
+    el.addEventListener('seeked', onSeeked);
+    p.clear = () => {
+      el.removeEventListener('loadeddata', onData);
+      el.removeEventListener('canplay', onData);
+      el.removeEventListener('seeked', onSeeked);
+      clearTimeout(p.timer);
+      clearTimeout(p.guard);
+    };
+  }
+
+  function setSrc(src) {
+    // 契约不变：前台就是这个文件 -> false，engine 自己 seek + play，不破坏 _awaitReady 机制。
+    if (fg().dataset.src === src) return false;
+    if (pending) { pending.clear(); pending.el.pause(); pending = null; }
+    const el = bg();
+    const p = { el, data: false, seeked: false, timer: 0, guard: 0, clear: null };
+    pending = p;
+    el.dataset.src = src;
+    arm(p);                      // 先挂监听再 load：缓存命中时事件可能来得极早
+    el.src = src;
+    el.load();
+    p.guard = setTimeout(() => {
+      if (p !== pending) return;
+      p.data = true;
+      p.seeked = true;
+      settle(p);
+    }, READY_GUARD_MS);
+    return true;
+  }
+
+  const adapter = {
+    getTime: () => fg().currentTime || 0,
+    seek: (t) => {
+      const v = fg();
+      freezeAcrossSeek(v, () => {
+        const dur = v.duration;
+        if (Number.isFinite(dur) && dur > 0) v.currentTime = Math.max(0, Math.min(t, dur - 0.02));
+        else v.currentTime = t;
+      });
+    },
+    play: () => fg().play().catch(() => {}),
+    pause: () => fg().pause(),
+    isSeeking: () => fg().seeking,
+    // 返回 true 表示换了 src（要等后台就绪），false 表示前台就是这个文件。
+    setSrc,
+    // 后台还在 load 时报 0 时长：等价于原来单元素换 src 后 duration 变 NaN 的那层保护，
+    // 引擎看到 dur<=0 就停在原地，不会拿旧片段的时间把这一段判成播完。
+    duration: () => (pending ? 0 : (Number.isFinite(fg().duration) ? fg().duration : 0)),
+    _awaitReady: null
+  };
+
+  return { adapter };
+}
+// <<< stage-core
+
+const freezeCanvas = $('freeze');
+const deck = createStage({
+  videos: [$('va'), $('vb')],
+  canvas: freezeCanvas,
+  ctx: freezeCanvas.getContext('2d')
+});
+const adapter = deck.adapter;
+
+for (const button of document.querySelectorAll('button[data-action]')) {
+  button.addEventListener('click', () => localEvent(button.dataset.action));
+}
+for (const button of document.querySelectorAll('button[data-text]')) {
+  button.addEventListener('click', () => dispatch(button.dataset.text));
+}
+
+function sendInput() {
+  const value = $('cmd').value.trim();
+  if (!value) return;
+  $('cmd').value = '';
+  dispatch(value);
+}
+$('cmd').addEventListener('keydown', event => {
+  if (event.key === 'Enter') sendInput();
+});
+$('send').addEventListener('click', sendInput);
+
+document.addEventListener('keydown', event => {
+  if (event.target === $('cmd')) return;
+  if (event.key.toLowerCase() === 'h') $('hud').classList.toggle('hide');
+});
+
+async function pollPresence() {
+  if (!engine || !model) return;
+  try {
+    const response = await fetch(model.presence.url, { cache: 'no-store' });
+    const data = await response.json();
+    if (!data.online) throw new Error(data.error || '桥接离线');
+    const qq = data.qq || {};
+    if (qq.connected && qq.accountOnline !== false) {
+      $('presence').textContent = '意识已连接';
+      $('presence').className = 'on';
+    } else {
+      // 桥接活着但上游 QQ 没连上：事件永远不会来。必须显式说出来，
+      // 否则界面"看起来正常"，却对她说什么都没反应。
+      const ago = Number(qq.lastPacketAgoMs);
+      $('presence').textContent = Number.isFinite(ago) && ago > 0
+        ? `桥接在 · QQ 未连接（${Math.round(ago / 60000)} 分钟无事件）`
+        : '桥接在 · QQ 未连接';
+      $('presence').className = 'warn';
+    }
+
+    const event = data.lastEvent;
+    const id = Number(event?.id || 0);
+    if (!presenceStarted) {
+      // 打开页面时不回放旧消息，只响应之后的新事件。
+      lastPresenceId = id;
+      presenceStarted = true;
+    } else if (event && id > lastPresenceId) {
+      lastPresenceId = id;
+      room?.noteInput();
+      engine.handleEvent(event);
+    }
+  } catch {
+    $('presence').textContent = '意识离线 · 可用输入框测试';
+    $('presence').className = 'off';
+  }
+}
+
+// harness 从外面下指令：GET /api/commands?since=N
+async function pollCommands() {
+  try {
+    const response = await fetch(`/api/commands?since=${lastCmdId}`, { cache: 'no-store' });
+    if (!response.ok) return;
+    const data = await response.json();
+    if (!cmdStarted) {
+      // 和 QQ 消息一样：打开页面时不回放历史指令，只响应之后的。
+      for (const item of data.items || []) lastCmdId = Math.max(lastCmdId, Number(item.id) || 0);
+      cmdStarted = true;
+      return;
+    }
+    for (const item of data.items || []) {
+      lastCmdId = Math.max(lastCmdId, Number(item.id) || 0);
+      dispatch(item.text ?? item);
+    }
+  } catch { /* serve 没开这个口子就算了，不影响演出 */ }
+}
+
+// 把她的房间状态报给 serve，harness 那边 GET /api/room 就能问到"她现在在哪"。
+function reportRoom() {
+  if (!room) return;
+  fetch('/api/room', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(room.snapshot())
+  }).catch(() => {});
+}
+
+let lastShown = null;
+let lastPaint = '';
+let lastStepAt = 0;
+function step() {
+  lastStepAt = Date.now();
+  if (engine) {
+    const now = Date.now();
+    engine.update(now);
+    room?.update(now);
+    const d = engine.diagnostics(now);
+    if (d.cut && d.cut !== cutName) startCut(d.cut);
+
+    // 她的觉察：room 里换了一句就重新显示
+    if (room && room.awareness && room.awareness !== lastPaint) {
+      lastPaint = room.awareness;
+      paintAwareness(room.awareness);
+    }
+
+    const stateLabel = model.states[d.state]?.label || d.state || '—';
+    const clipLabel = d.cut
+      ? (model.cutaways?.[d.cut]?.label || d.cut)
+      : (model.clips[d.clip]?.label || d.clip || '—');
+    const text = stateLabel + (d.busy ? ' · 动作中' : '');
+    if (text !== lastShown) {
+      lastShown = text;
+      $('state').textContent = text;
+      $('state').classList.add('flash');
+      setTimeout(() => $('state').classList.remove('flash'), 420);
+    }
+    const snap = room?.snapshot(now);
+    $('clip').textContent = d.busy ? `片段：${clipLabel}` : clipLabel;
+    $('spot').textContent = snap ? `在${snap.at} · ${snap.light || '没光'}` : '';
+    $('task').textContent = d.task ? `任务：${snap?.taskLabel || d.task}` : '';
+    $('time').textContent = `${adapter.getTime().toFixed(1)}s · 循环 ${d.loops}`;
+    $('auto').textContent = d.idleInMs != null
+      ? `无人 ${(d.idleInMs / 1000).toFixed(0)}s 后放下手机`
+      : '';
+
+    // 动作已收到但还没执行：说明正在等当前循环播满一轮回到衔接帧。
+    const pend = d.pendingAction || (d.pendingPhone ? 'phone' : null);
+    const pendLabel = { phone: '看手机', desk: '看看电脑', rest: '回床上躺着', idle: '回床上躺着' }[pend];
+    $('event').textContent = pendLabel
+      ? (d.autoReturning ? `没人说话了 · 等这轮循环播完就回床上` : `已收到「${pendLabel}」· 等这轮循环播完才动`)
+      : (d.lastEvent ? `最近输入：${d.lastEvent.type}` : '');
+  }
+}
+
+function frame() {
+  step();
+  requestAnimationFrame(frame);
+}
+
+// 窗口在后台时浏览器会停掉 requestAnimationFrame，她就一直不动。
+// 定时器兜底：主循环超过 800ms 没跑过就补一步（后台标签页定时器会被钳到 1s 级，够用）。
+setInterval(() => {
+  if (engine && Date.now() - lastStepAt > 800) step();
+}, 500);
+
+async function boot() {
+  try {
+    model = await (await fetch('./model.json', { cache: 'no-store' })).json();
+    engine = new SheEngine(model, adapter);
+    room = new RoomMind(model);
+    bridge = new TaskBridge(model);
+
+    // 引擎 -> 房间：她挪位置、开始/停下任务、没人说话自己回去，都会让她意识到房间。
+    engine.on(evt => {
+      if (evt.kind === 'move' && evt.auto) return;   // 自动回归时已经说过一句，不重复
+      if (evt.kind === 'task') {
+        if (evt.action === 'start') bridge.start(evt.name);
+        else bridge.stop(evt.name);
+      }
+      room.onEngineEvent(evt);
+    });
+
+    const start = () => {
+      if (engine.state) return;
+      engine.start();
+      // 调试 / 外接出口：harness 可以读 window.__she.room() 问她在哪、房间什么样。
+      window.__she = {
+        engine, model, room, bridge,
+        dispatch, localEvent,
+        parse: (text) => parseCommand(text, model),
+        snapshot: () => room.snapshot(),
+        memory: () => room.memory.slice()
+      };
+      requestAnimationFrame(frame);
+      paintAwareness(room.awareness, 8000);
+      pollPresence();
+      pollCommands();
+      setInterval(pollPresence, model.presence?.pollMs || 500);
+      setInterval(pollCommands, 800);
+      setInterval(reportRoom, 2000);
+      reportRoom();
+    };
+    // 首片段由 engine.start() 里的 setSrc 触发加载；这里不预先设 src。
+    start();
+
+    // 宿主窗口（harness）直接 postMessage 下指令
+    onHostCommand(data => { if (data.type === 'command') dispatch(data.text ?? data); });
+  } catch (error) {
+    fail(error);
+  }
+}
+
+boot();
+</script>
+</body>
+</html>

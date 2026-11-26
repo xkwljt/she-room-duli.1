@@ -1,0 +1,13 @@
+# qq-meme-channel 的挂载声明：提供 dsh-meme 需要的 companionQq 服务（QQ 表情包投递）。
+#
+# 这一行必须排在 dsh-meme **之前**（profile 的 dsh.profile.bundles 数组顺序）：
+#   dsh-meme 在 apply() 里一次性读 ctx.get('companionQq')——读到了走 QQ 通道
+#   （send_meme 真的把图片发进 QQ），读不到就退化成 Web 通道（只让 WebUI 配图），
+#   而且它的迟到补挂回调 ctx.on('companionQq/available') 在 Web 通道下会直接 return，
+#   服务再晚出现也切不回 QQ。scripts/setup-dsh.mjs 会在写 profile package.json 前摆正顺序。
+#
+# id 与包名一致（dsh-pet 的教训：id 全局唯一且与包名相同，商城按 entryIds 比对）。
+# 该行不能写行尾注释，会被商城预检正则判成 SUBMISSION_ENTRY_MISSING。
+- insert:
+    - id: qq-meme-channel
+      name: qq-meme-channel

@@ -1,0 +1,51 @@
+# ===== 这台机器上自己生成的东西，不进仓库 =====
+
+# 本机路径（安装.bat 生成；每台电脑都不一样）
+she/local-paths.json
+# 本机覆盖桥接/画板路径的手写文件
+she/_local-env.bat
+
+# 房间运行时产物
+she/*.log
+she/room-journal.jsonl
+she/reading.json
+she/.room-stop
+she/.room-no-auto-restart
+she/.eye/
+she/.frames/
+she/她-离线演示.html
+she/她-离线演示.src.html
+she/state/
+
+# 书：她看的书请自己放（发布包不带任何书籍内容）
+she/books/*
+!she/books/把书放这里.txt
+
+# 备份与临时文件
+*.bak
+*.bak-*
+*.bak-*
+*.orig
+*.orig.mp4
+*.tmp
+*.swp
+~$*
+Thumbs.db
+desktop.ini
+.DS_Store
+__pycache__/
+*.pyc
+
+# ===== QQ 桥接：沿用上游约定（真实 config.json 与 state/ 永不公开）=====
+qq-bridge/node_modules/
+qq-bridge/.npm-cache/
+qq-bridge/config.json
+qq-bridge/state/
+qq-bridge/*.log
+qq-bridge/audio/
+qq-bridge/scripts/privacy-rules.json
+
+# ===== 开发工具 =====
+node_modules/
+.vscode/
+.idea/

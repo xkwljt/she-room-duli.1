@@ -1,0 +1,1826 @@
+{
+  "version": 9,
+  "defaultState": "idle",
+  "source": "仓库根目录 clips/ 下的三段式素材；clips/ 前缀由 serve.mjs 映射到『镜头』目录，assets/ 前缀是第一版保留的看手机闭环",
+  "_design": "第二版 P0：① 发呆是唯一的根，每个动作 = 出发(只播一次) → 无缝循环(播满一轮才切) → 结束(只播一次) → 回发呆；② 睡觉是顶层闸门，不属于普通动作；③ 意识链路任一断，立刻收尾睡觉；④ 完整循环大文件只作拼接对照，不进 clips；⑤ 所有 at=[0,时长] 由 ffprobe 实测填写，fps 供播放器按片段设置冻帧；⑥ 本文件与 v8 model.json 并存，第一版零改动、随时可回退。",
+  "cutaways": {
+    "look": {
+      "type": "effect",
+      "kind": "push",
+      "ms": 900,
+      "scale": 1,
+      "label": "注意到你",
+      "note": "不在床上时收到消息：只记一笔「注意到你」，不做画面推近 —— 换段本身已经有画面变化，再推一下就像播放器自己在缩放（2026-11-21 用户两次提过）"
+    }
+  },
+  "clips": {
+    "_note": "role: in=出发(只播一次) / loop=无缝循环 / out=结束(只播一次)。at=[0,实测时长]，fps 供播放器分别设冻帧；24fps 与 60fps 混用，不能用一个全局 FREEZE_MS。",
+    "idle": {
+      "src": "clips/发呆循环/发呆循环-1.mp4",
+      "loop": true,
+      "at": [
+        0,
+        4.821
+      ],
+      "fps": 60,
+      "role": "loop",
+      "label": "躺着发呆",
+      "note": "★唯一根节点，所有新素材的衔接首帧都以它为准。用原单向版 4.821s：切走最快、接缝由引擎的褪黑过渡兜住。往返版 发呆循环-1-loop.mp4（9.583s，正放288+倒放287）仍在磁盘上，想换回来把 src 指过去、at 改 [0,9.583333] 即可。"
+    },
+    "grab": {
+      "src": "assets/grab.mp4",
+      "loop": false,
+      "at": [
+        0,
+        6.166667
+      ],
+      "fps": 60,
+      "role": "in",
+      "label": "拿手机",
+      "note": "第一版保留：发呆 → 把手机举到脸前。末帧接 phone 首帧"
+    },
+    "phone": {
+      "src": "clips/看手机动作循环/看手机动作循环-1-hold.mp4",
+      "loop": true,
+      "at": [
+        0,
+        5.066667
+      ],
+      "fps": 60,
+      "role": "loop",
+      "label": "看手机",
+      "note": "2.4s 原片是单向漂移，末帧接不回开头（接缝差 14x 单帧）。往返循环姿态连续，但折返那一下速度瞬间反向，看着像「啪」地掉头 —— 这是之前「尾巴不顺」的真正原因，不是接缝有缝。2026-11-21 改为在折返处各停 0.15s（9 帧静帧）：正放 144 + 停 9 + 倒放 142 + 停 9 = 304 帧 5.067s（make-phone-loop.mjs --mode pingpong --hold 0.15）。折返区的相邻差降到 0.01（等于静止），接缝 PSNR 44.7dB 只剩编码噪声。想退回无停顿版把 src 指回 看手机动作循环-1-loop.mp4、at 改回 4.783333。"
+    },
+    "grab_rev": {
+      "src": "assets/grab_rev.mp4",
+      "loop": false,
+      "at": [
+        0,
+        6.166667
+      ],
+      "fps": 60,
+      "role": "out",
+      "label": "放下手机回到发呆",
+      "note": "第一版保留的倒放段。看手机 → 发呆 / → 睡觉收尾都要走它"
+    },
+    "sleep_in": {
+      "src": "clips/睡觉/段1_入睡过渡.mp4",
+      "loop": false,
+      "at": [
+        0,
+        10.125
+      ],
+      "fps": 24,
+      "role": "in",
+      "label": "入睡过渡",
+      "note": "★顶层闸门专用。从床上发呆首帧起拍，所以 idle 掉线可立刻切进来"
+    },
+    "sleep": {
+      "src": "clips/睡觉/段2_睡觉_无缝循环.mp4",
+      "loop": true,
+      "at": [
+        0,
+        10.125
+      ],
+      "fps": 24,
+      "role": "loop",
+      "label": "睡着了",
+      "note": "自循环首尾差 0.0/0.0 完全一致"
+    },
+    "sleep_out": {
+      "src": "clips/睡觉/段3_睡醒_回到起始帧.mp4",
+      "loop": false,
+      "at": [
+        0,
+        10.125
+      ],
+      "fps": 24,
+      "role": "out",
+      "label": "睡醒 · 回到起始帧",
+      "note": "末帧接发呆首帧差 4.0/5.2（轻微），播放器用短交叉淡化盖住"
+    },
+    "desk_happy_in": {
+      "src": "clips/看电脑/下床B_开心版.mp4",
+      "loop": false,
+      "at": [
+        0,
+        10.125
+      ],
+      "fps": 24,
+      "role": "in",
+      "label": "开心地下床（看电脑·高精力）",
+      "note": "双分支之一。P3 由精力阈值选，P0 用 via 手选演示"
+    },
+    "desk_reluctant_in": {
+      "src": "clips/看电脑/下床A_犹豫版.mp4",
+      "loop": false,
+      "at": [
+        0,
+        10.125
+      ],
+      "fps": 24,
+      "role": "in",
+      "label": "犹豫地下床（看电脑·低精力）",
+      "note": "双分支之二。犹豫版不是错误分支，是她也去了只是没那么起劲"
+    },
+    "desk_mid": {
+      "src": "clips/看电脑/中段_走到电脑前_开机_看屏幕.mp4",
+      "loop": false,
+      "at": [
+        0,
+        10.125
+      ],
+      "fps": 24,
+      "role": "in",
+      "label": "走到电脑前 · 开机 · 看屏幕",
+      "note": "两个分支共用。下床段末帧 → 中段首帧差 0.0"
+    },
+    "desk": {
+      "src": "clips/看电脑/看电脑循环-loop.mp4",
+      "loop": true,
+      "at": [
+        0,
+        8.383333
+      ],
+      "fps": 60,
+      "role": "loop",
+      "label": "电脑前面",
+      "note": "★单独另做的循环态，8.383s/60fps（原 4.202s）。原片是单向的：末尾姿态接不回开头，接缝差 31x 单帧，靠冻帧盖也只能盖住一瞬间。现为正放 252 帧 + 倒放 251 帧的往返循环，折返处实测差 0.003（相邻帧水平）。"
+    },
+    "desk_out": {
+      "src": "clips/看电脑/尾段_复原回床.mp4",
+      "loop": false,
+      "at": [
+        0,
+        10.125
+      ],
+      "fps": 24,
+      "role": "out",
+      "label": "离开电脑 · 复原回床"
+    },
+    "read_in": {
+      "src": "clips/看书/下床拿书.mp4",
+      "loop": false,
+      "at": [
+        0,
+        10.154
+      ],
+      "fps": 60,
+      "role": "in",
+      "label": "下床去书架拿书",
+      "note": "60fps 批。出发→循环首帧差 2.6/2.8"
+    },
+    "read": {
+      "src": "clips/看书/段1_打开书_无缝循环_可播放版.mp4",
+      "loop": true,
+      "at": [
+        0,
+        10.125
+      ],
+      "fps": 24,
+      "role": "loop",
+      "label": "打开书慢慢看",
+      "note": "自循环首尾差 1.0/1.1 无缝。P4 在这里逐段投喂小说原文"
+    },
+    "read_out": {
+      "src": "clips/看书/段2_合书放回_回到床上_可播放版.mp4",
+      "loop": false,
+      "at": [
+        0,
+        10.125
+      ],
+      "fps": 24,
+      "role": "out",
+      "label": "合上书放回 · 回床上"
+    },
+    "draw_in": {
+      "src": "clips/画画/段1_起身坐椅开始画画.mp4",
+      "loop": false,
+      "at": [
+        0,
+        10.125
+      ],
+      "fps": 24,
+      "role": "in",
+      "label": "起身坐到画板前"
+    },
+    "draw": {
+      "src": "clips/画画/段2_画画_无缝循环.mp4",
+      "loop": true,
+      "at": [
+        0,
+        10.125
+      ],
+      "fps": 24,
+      "role": "loop",
+      "label": "在画画",
+      "note": "自循环首尾差 0.0/0.0 完全一致。P4 在这里出一张简单小图"
+    },
+    "draw_out": {
+      "src": "clips/画画/段3_复原回床.mp4",
+      "loop": false,
+      "at": [
+        0,
+        10.125
+      ],
+      "fps": 24,
+      "role": "out",
+      "label": "放下画板 · 回床上"
+    },
+    "window_in": {
+      "src": "clips/看窗/去看窗.mp4",
+      "loop": false,
+      "at": [
+        0,
+        2.794
+      ],
+      "fps": 60,
+      "role": "in",
+      "label": "走到窗边",
+      "note": "11/12 用户补全的复原段配套出发段"
+    },
+    "window": {
+      "src": "clips/看窗/窗户循环.mp4",
+      "loop": true,
+      "at": [
+        0,
+        10.005
+      ],
+      "fps": 60,
+      "role": "loop",
+      "label": "站在窗边看外面",
+      "note": "自循环首尾差 0.5/0.4 无缝。P4 在这里读真实天气"
+    },
+    "window_out": {
+      "src": "clips/看窗/看窗回来.mp4",
+      "loop": false,
+      "at": [
+        0,
+        2.389
+      ],
+      "fps": 60,
+      "role": "out",
+      "label": "从窗边回来",
+      "note": "11/12 用户补全。看窗.mp4(5.184s) 实测 = 去看窗 + 看窗回来 的合体参考片，只作对照"
+    },
+    "dreamwalk": {
+      "src": "clips/梦游/梦游.mp4",
+      "loop": true,
+      "at": [
+        0,
+        5.166667
+      ],
+      "fps": 24,
+      "role": "loop",
+      "label": "梦游了一下（彩蛋）",
+      "note": "P2 彩蛋：清醒时才可能出现，精力低 / 困 / 很久没做事时轻轻触发一下，播完自动回发呆。梦游/看窗.mp4 是看窗参考片的复制品，不用。"
+    },
+    "leave": {
+      "src": "assets/leave.mp4",
+      "loop": false,
+      "at": [
+        0,
+        5
+      ],
+      "fps": 24,
+      "role": "in",
+      "label": "往右走出门",
+      "note": "从床边起身往右走出画面；播完房间压暗、她到桌宠身上"
+    },
+    "come_back": {
+      "src": "assets/come_back.mp4",
+      "loop": false,
+      "at": [
+        0,
+        5
+      ],
+      "fps": 24,
+      "role": "in",
+      "label": "从外面走回来（坐回床上发呆）",
+      "note": "回来接着发呆：播完坐回床上，落 idle"
+    },
+    "come_back_sleep": {
+      "src": "assets/come_back_sleep.mp4",
+      "loop": false,
+      "at": [
+        0,
+        5
+      ],
+      "fps": 24,
+      "role": "in",
+      "label": "从外面走回来（躺下睡）",
+      "note": "回来直接睡：播完侧躺，落 sleep"
+    }
+  },
+  "states": {
+    "_note": "kind: rest=可长时间待着 / session=会话态(说完话自己回) / task=任务态(不自己停)。spot 决定房间亮区。",
+    "idle": {
+      "clip": "idle",
+      "label": "躺着发呆",
+      "spot": "bed",
+      "kind": "rest"
+    },
+    "phone": {
+      "clip": "phone",
+      "label": "看手机",
+      "spot": "bed",
+      "kind": "session"
+    },
+    "desk": {
+      "clip": "desk",
+      "label": "电脑前面",
+      "spot": "desk",
+      "kind": "task"
+    },
+    "read": {
+      "clip": "read",
+      "label": "在看书",
+      "spot": "shelf",
+      "kind": "task"
+    },
+    "draw": {
+      "clip": "draw",
+      "label": "在画画",
+      "spot": "easel",
+      "kind": "task"
+    },
+    "window": {
+      "clip": "window",
+      "label": "在窗边",
+      "spot": "window",
+      "kind": "task"
+    },
+    "sleep": {
+      "clip": "sleep",
+      "label": "睡着了",
+      "spot": "bed",
+      "kind": "rest",
+      "quiet": false,
+      "note": "仅在 UNLINKED 存在；重连走 sleep_out 醒来"
+    },
+    "dreamwalk": {
+      "clip": "dreamwalk",
+      "label": "梦游了一下",
+      "spot": "bed",
+      "kind": "session",
+      "note": "彩蛋，不是稳定状态：播一遍就由 autonomy 带回 idle"
+    }
+  },
+  "paths": {
+    "_note": "键 = 状态->目标状态，@via 是分支变体。数组里只写『过渡』clip，目标状态的循环由 setState 自动播。X->sleep 一律 = 该动作的结束动画 + 入睡过渡，保证掉线不瞬移。",
+    "idle->phone": [
+      "grab"
+    ],
+    "phone->idle": [
+      "grab_rev"
+    ],
+    "idle->desk@happy": [
+      "desk_happy_in",
+      "desk_mid"
+    ],
+    "idle->desk@reluctant": [
+      "desk_reluctant_in",
+      "desk_mid"
+    ],
+    "idle->desk": [
+      "desk_reluctant_in",
+      "desk_mid"
+    ],
+    "desk->idle": [
+      "desk_out"
+    ],
+    "idle->read": [
+      "read_in"
+    ],
+    "read->idle": [
+      "read_out"
+    ],
+    "idle->draw": [
+      "draw_in"
+    ],
+    "draw->idle": [
+      "draw_out"
+    ],
+    "idle->window": [
+      "window_in"
+    ],
+    "window->idle": [
+      "window_out"
+    ],
+    "idle->sleep": [
+      "sleep_in"
+    ],
+    "sleep->idle": [
+      "sleep_out"
+    ],
+    "sleep->phone": [
+      "sleep_out",
+      "grab"
+    ],
+    "dreamwalk->phone": [
+      "grab"
+    ],
+    "desk->sleep": [
+      "desk_out",
+      "sleep_in"
+    ],
+    "read->sleep": [
+      "read_out",
+      "sleep_in"
+    ],
+    "draw->sleep": [
+      "draw_out",
+      "sleep_in"
+    ],
+    "window->sleep": [
+      "window_out",
+      "sleep_in"
+    ],
+    "phone->sleep": [
+      "grab_rev",
+      "sleep_in"
+    ],
+    "idle->dreamwalk": [
+      "dreamwalk"
+    ],
+    "dreamwalk->idle": [],
+    "dreamwalk->sleep": [
+      "sleep_in"
+    ]
+  },
+  "actions": {
+    "_note": "P0 手动演示用：一个动作名 -> 一个稳定状态。P1 起由意识的 want 字段驱动，词表只留兜底。via 用来选看电脑的开心/犹豫下床。",
+    "desk": {
+      "target": "desk",
+      "label": "去电脑前"
+    },
+    "read": {
+      "target": "read",
+      "label": "去看书"
+    },
+    "draw": {
+      "target": "draw",
+      "label": "去画画"
+    },
+    "window": {
+      "target": "window",
+      "label": "去窗边"
+    },
+    "phone": {
+      "target": "phone",
+      "label": "看手机"
+    },
+    "sleep": {
+      "target": "sleep",
+      "label": "睡着"
+    },
+    "idle": {
+      "target": "idle",
+      "label": "回床上躺着"
+    },
+    "rest": {
+      "target": "idle",
+      "label": "回床上躺着"
+    },
+    "lie": {
+      "target": "idle",
+      "label": "回床上躺着"
+    },
+    "bed": {
+      "target": "idle",
+      "label": "回床上躺着"
+    },
+    "wake": {
+      "target": "idle",
+      "label": "睡醒了"
+    },
+    "dreamwalk": {
+      "target": "dreamwalk",
+      "label": "梦游了一下"
+    }
+  },
+  "capabilities": {
+    "_note": "P1 每次给意识的处境快照里附上这张表，用她能懂的话写『这一步能干什么』，不给 clip 文件名。reading.enabled=false 时 read 要从清单里消失。",
+    "items": [
+      {
+        "id": "read",
+        "name": "去书架拿书看",
+        "what": "能一页一页读你放进书里的小说原文，读到的内容我会记得",
+        "cost": "要下床，有点费神"
+      },
+      {
+        "id": "desk",
+        "name": "去书桌前刷抖音",
+        "what": "是我自己去刷抖音，屏幕上放什么我亲眼看得见；也能在上面给你发消息、分享刚看见的东西、发刚画好的小图",
+        "cost": "要下床"
+      },
+      {
+        "id": "out",
+        "name": "出门去桌宠里玩",
+        "what": "从屋里出去，住进他屏幕上的桌宠里 —— 「桌面」是那块屏幕，不是书桌也不是上街；到了能走、做动作、看屏幕，还能动他的窗口和图标；那一百多条小动作只在出了门之后才有（屋里这具身体只做「去哪儿、做什么」），一时说不上来有哪些就说「你会哪些动作」，我按用处分好类列给你",
+        "cost": "想回来随时能回"
+      },
+      {
+        "id": "draw",
+        "name": "坐到画板前画画",
+        "what": "能在画板上画一张简单的小图；画完能亲眼看见纸上是什么样，想再看随时低头看；想发给你就说一声，当场能发",
+        "cost": "要下床，很费神"
+      },
+      {
+        "id": "window",
+        "name": "去窗边站一会儿",
+        "what": "能看见外面真实的天气和天色",
+        "cost": "走几步"
+      },
+      {
+        "id": "phone",
+        "name": "拿起手机",
+        "what": "能看见你发的消息、回你、给你发消息、分享刚看见的东西、把刚画好的小图发给你",
+        "cost": "抬手就行"
+      },
+      {
+        "id": "idle",
+        "name": "什么都不做",
+        "what": "就在床上待着，发会儿呆",
+        "cost": "不费神，会慢慢缓过来"
+      }
+    ],
+    "_aliases": "P2 IntentResolver 用：把她说的话落到能力 id。这里是『她自己会怎么说』，不是给用户的指令词表。",
+    "aliases": {
+      "read": [
+        "看书",
+        "读书",
+        "翻两页",
+        "小说",
+        "去书架",
+        "拿书",
+        "接着看",
+        "看原文",
+        "那本书"
+      ],
+      "desk": [
+        "刷抖音",
+        "抖音",
+        "看电脑",
+        "打开电脑",
+        "电脑",
+        "开机",
+        "去电脑前",
+        "坐到书桌",
+        "刷会",
+        "刷视频",
+        "看看屏幕",
+        "上机",
+        "去电脑前发",
+        "用电脑发",
+        "电脑上跟你说"
+      ],
+      "out": [
+        "出门",
+        "出去",
+        "出去玩玩",
+        "去桌面",
+        "到桌面",
+        "去桌面上",
+        "桌面上玩",
+        "去桌面玩",
+        "桌宠",
+        "变成桌宠",
+        "钻进屏幕",
+        "到屏幕上",
+        "你屏幕上",
+        "屏幕里",
+        "去你那边",
+        "到你那边",
+        "出来玩"
+      ],
+      "draw": [
+        "画画",
+        "画一张",
+        "画板",
+        "涂两笔",
+        "想画点什么",
+        "画一下画",
+        "去画画",
+        "画张画",
+        "画幅画",
+        "画点东西",
+        "坐到画板前",
+        "开始画",
+        "画一张画"
+      ],
+      "window": [
+        "看窗",
+        "窗外",
+        "窗边",
+        "去窗边",
+        "走到窗边",
+        "去窗边看看",
+        "看看外面",
+        "外面什么",
+        "外面什么天",
+        "外面什么样",
+        "天气",
+        "天气怎么样",
+        "冷不冷",
+        "下雪了吗",
+        "下雨了吗",
+        "看窗外",
+        "站在窗边"
+      ],
+      "phone": [
+        "看手机",
+        "看消息",
+        "回消息",
+        "手机",
+        "看看谁找我",
+        "发消息",
+        "发信息",
+        "拿手机",
+        "去拿手机",
+        "把手机拿起来",
+        "给你发",
+        "分享给你",
+        "回你消息"
+      ],
+      "idle": [
+        "发呆",
+        "躺着",
+        "什么都不做",
+        "歇会儿",
+        "不想动",
+        "就这样待着",
+        "回床上"
+      ]
+    },
+    "tasks": {
+      "desk": "douyin"
+    }
+  },
+  "link": {
+    "_note": "LINKED = ① 桥接能回话 && ② QQ 小号在线 && ③ DeepSeek 能思考 && !forceSleep。默认 auto 走真实三段探活（用户定案）；需要脱机演示时在页面把 mode 拨回 manual 即可。",
+    "mode": "auto",
+    "manualLinked": true,
+    "heartbeatMs": 5000,
+    "probeMs": 30000,
+    "bridge": {
+      "url": "http://127.0.0.1:3100/api/presence",
+      "timeoutMs": 1500
+    },
+    "qq": {
+      "maxPacketAgoMs": 120000
+    },
+    "dsh": {
+      "mode": "probeStatus",
+      "note": "GET qq-bridge /api/status 带 x-agent-call 头读 dshReady（只回精简对象，不发真思考、不烧 token）。若某些版本没有该端点，改成 assumeWithQQ 退化为随 QQ 段成立，status 会标 dshAssumed=true；P1 可再换成 session/prompt 极轻探活"
+    },
+    "sleep": {
+      "fromIdle": "immediate",
+      "fromOther": "afterLoop",
+      "note": "已在床上：立刻起入睡过渡（该段就是从发呆首帧起拍的）。在别处：等当前循环播满一轮 → 结束动画回床 → 紧接入睡，全程不等待、不犹豫、不瞬移。"
+    },
+    "wake": {
+      "immediate": true
+    },
+    "override": {
+      "forceSleep": false,
+      "forceWake": false
+    }
+  },
+  "autonomy": {
+    "_note": "约 10 秒没人说话 → 回发呆，是仍在线时的局部行为；链路断开 → 睡觉是全局闸门，两者不要混。v9 只对 phone 会话态生效，计时起点仍是她真正把话说完（outbound）。",
+    "idleAfterMs": 4000,
+    "maxHoldMs": 90000,
+    "applyTo": [
+      "phone",
+      "dreamwalk"
+    ],
+    "sessionHoldMs": {
+      "dreamwalk": 5200
+    },
+    "target": "idle",
+    "label": "没人说话，放下手机"
+  },
+  "gate": {
+    "_note": "动作队列（2026-11-18）：一口气说几件事时按顺序一件件做完，每处至少待够一轮循环，不许刚到就走。maxQueue=最多排几条，dwellLoops=每处至少演几轮循环，dwellMinMs=再短也不低于这个时长。",
+    "maxQueue": 4,
+    "dwellLoops": 1,
+    "dwellMinMs": 2500
+  },
+  "drive": {
+    "_note": "内驱力：她自己想干什么的唯一来源（drive.mjs）。闷/手痒/好奇/想说话 随时间涨，做过了降。小事（窗边/回床/看手机/自己睡下）身体直接去；费神的事（画画/读书/刷抖音）只在心里痒着，到 askThreshold 叫醒她自己拍板。安静型：一晚上三四次。想更活跃就调高 risePerMin 或调低 threshold。sleepAt：累到这个程度想真的睡下；lazySleep：有点乏又闷得慌时，睡一觉也是可选项；planDelayMs：她自己说「等会儿想干嘛」时，多久之后把这件事递回给她。",
+    "enabled": true,
+    "restStates": [
+      "idle"
+    ],
+    "risePerMin": {
+      "bored": 1,
+      "restless": 0.85,
+      "curious": 0.7,
+      "lonely": 0.55
+    },
+    "fallPerMin": {
+      "bored": 1.6,
+      "restless": 2.2,
+      "curious": 1.8,
+      "lonely": 3
+    },
+    "threshold": 65,
+    "askThreshold": 85,
+    "askCooldownMs": 3300000,
+    "declineBackoffMs": 900000,
+    "actionCooldownMs": 720000,
+    "actGapMs": 360000,
+    "askBackoff": 0.75,
+    "tiredRestAt": 55,
+    "tiredBigAt": 45,
+    "quietForLonelyMs": 1200000,
+    "startAt": 35,
+    "sleepAt": 70,
+    "lazySleep": true,
+    "planDelayMs": 720000
+  },
+  "consent": {
+    "_note": "拒绝权（consent.mjs）：他要她做的事，她可以先掂量一下接不接。只审 judged 里这几件需要出力/挪地方的事，且只审「应他要求」的那种（他自己发的消息，或她说的话里带「他让我/你叫我」）；她自己想去的不过这道门。去拿手机、睡下、醒来是接口语义，一律不审。累是主要理由：hardTiredAt 以下直接不去；tiredAt.mid 以下重、low 以下轻。刚做过同一件、半小时内被派活太密、她心里正想着别的，各加一点分，够 at 才拒 —— 随机项最多 8 分，永远不足以单独拒绝（那叫抽风，不叫脾气）。连拒两次之后放行一次，别把他关在门外。",
+    "enabled": true,
+    "judged": [
+      "draw",
+      "desk",
+      "read",
+      "window"
+    ],
+    "at": 62,
+    "hardTiredAt": 32,
+    "tiredAt": {
+      "mid": 45,
+      "low": 55
+    },
+    "score": {
+      "tiredHard": 40,
+      "tiredMid": 30,
+      "tiredLow": 12,
+      "sameAction": 32,
+      "crowdedHeavy": 34,
+      "crowdedMid": 14,
+      "conflict": 34,
+      "keen": -45,
+      "noise": 8
+    },
+    "sameActionMs": 480000,
+    "crowdedWindowMs": 1800000,
+    "crowdedAt": [
+      3,
+      5
+    ],
+    "repeatRefusalMs": 180000,
+    "forgiveAfterRefusals": 2
+  },
+  "commands": {
+    "_note": "词表降级为『页面手工输入 / 断网兜底』，主路径 P1 起是结构化意图 {type,want,via}，不再靠匹配你的原话决定她的动作。",
+    "unless": [
+      "不要",
+      "不用",
+      "别",
+      "不想",
+      "先别",
+      "没打算"
+    ],
+    "intents": [
+      {
+        "type": "rest",
+        "task": null,
+        "label": "回床上休息",
+        "any": [
+          "休息",
+          "歇",
+          "躺",
+          "回床",
+          "床上",
+          "算了",
+          "停",
+          "别弄",
+          "关掉",
+          "画完了",
+          "画好了",
+          "收笔"
+        ]
+      },
+      {
+        "type": "window",
+        "task": null,
+        "label": "去窗边看看",
+        "any": [
+          "天气",
+          "窗外",
+          "窗边",
+          "外面",
+          "外面怎么样",
+          "什么天",
+          "冷不冷",
+          "下雪",
+          "下雨"
+        ]
+      },
+      {
+        "type": "read",
+        "task": null,
+        "label": "去看书",
+        "any": [
+          "看书",
+          "读书",
+          "小说",
+          "翻两页"
+        ]
+      },
+      {
+        "type": "draw",
+        "task": null,
+        "label": "去画画",
+        "any": [
+          "画画",
+          "画一张",
+          "画板",
+          "画一下画",
+          "去画画",
+          "画张画",
+          "画幅画",
+          "画点东西",
+          "坐到画板前",
+          "开始画"
+        ]
+      },
+      {
+        "type": "desk",
+        "task": "douyin",
+        "label": "去电脑前刷抖音",
+        "any": [
+          "抖音",
+          "dy",
+          "刷视频",
+          "刷会",
+          "刷一会",
+          "短视频"
+        ],
+        "boost": [
+          "电脑",
+          "桌上",
+          "开机"
+        ]
+      },
+      {
+        "type": "desk",
+        "task": null,
+        "label": "去电脑前",
+        "any": [
+          "电脑",
+          "上机",
+          "开机",
+          "书桌",
+          "上网"
+        ]
+      },
+      {
+        "type": "phone",
+        "task": null,
+        "label": "拿手机发消息",
+        "any": [
+          "手机",
+          "看消息",
+          "回消息",
+          "消息",
+          "qq",
+          "发消息",
+          "发信息",
+          "分享"
+        ]
+      }
+    ]
+  },
+  "plugins": {
+    "_note": "动作末端功能登记。统一『enter:状态循环稳定后 start / 离开状态立刻 stop』，功能崩了不影响播放。douyin 由 qq-bridge/she-room.js 消费 /api/tasks 起停（P1 已闭环，文档 §8/§10 的『零消费者』说法已过时）；reading/drawing/weather 由 P3 的 terminal.mjs 在状态稳定后产出感知，见 model.terminal。",
+    "douyin": {
+      "label": "刷抖音",
+      "start": "task.start",
+      "stop": "task.stop",
+      "stateClip": "desk"
+    },
+    "reading": {
+      "label": "慢慢读原文",
+      "start": "read.start",
+      "stop": "read.stop",
+      "stateClip": "read"
+    },
+    "drawing": {
+      "label": "生成一张简单画",
+      "start": "draw.start",
+      "stop": "draw.stop",
+      "stateClip": "draw"
+    },
+    "weather": {
+      "label": "看真实天气",
+      "start": "weather.start",
+      "stop": "weather.stop",
+      "stateClip": "window"
+    },
+    "message": {
+      "label": "看消息 / 回消息",
+      "start": "message.start",
+      "stop": "message.stop",
+      "stateClip": "phone"
+    }
+  },
+  "commandQueue": {
+    "_note": "一次只跑一条：新指令排到队尾、绝不顶掉正在做的；每条都要有结局（done / timeout / dropped）才起下一条。",
+    "max": 6,
+    "minHoldMs": 900,
+    "startMs": 6000,
+    "maxMs": 45000,
+    "graceMs": 1800,
+    "pollMs": 300
+  },
+  "room": {
+    "name": "她的房间",
+    "ambientLight": 1,
+    "layout": "屋子就这一间，五处你都认得：窗在左手边，床紧挨着窗、床头靠着左墙；书桌在屋子另一头，靠着右墙，台灯和笔记本都摊在桌上；书架立在书桌右边，墙上还钉着一块软木板；画板支在靠门那头；中间空着一块地板。哪处开着灯那处就亮，没开灯的也还在那儿，轮廓看得见。",
+    "spots": {
+      "bed": {
+        "label": "床",
+        "states": [
+          "idle",
+          "phone",
+          "sleep"
+        ],
+        "light": "手机屏那一小块光",
+        "note": "房间原本的光就是从这里开始的"
+      },
+      "desk": {
+        "label": "书桌",
+        "states": [
+          "desk"
+        ],
+        "light": "台灯",
+        "note": "后来才亮起来的地方"
+      },
+      "shelf": {
+        "label": "书架",
+        "states": [
+          "read"
+        ],
+        "light": "书架边的小灯"
+      },
+      "easel": {
+        "label": "画板",
+        "states": [
+          "draw"
+        ],
+        "light": "画板旁的灯"
+      },
+      "window": {
+        "label": "窗边",
+        "states": [
+          "window"
+        ],
+        "light": "窗外透进来的天光"
+      }
+    },
+    "memory": [
+      "这个房间以前是黑漆漆的一片，什么都看不见。",
+      "后来床这边先亮起来 —— 是手机屏那一小块。",
+      "再后来书桌、书架、画板、窗边，一处一处也亮了，她才知道房间有多大。"
+    ],
+    "awareness": {
+      "*->idle": "躺回来。房间又只剩床这一小块光了。",
+      "link:down": "意识那头忽然安静了。她放下手上的事，回床上睡了。",
+      "link:up": "那头又通了。她慢慢醒过来。",
+      "*->sleep": "意识那头忽然安静了。她放下手上的事，回床上睡了。",
+      "sleep->idle": "那头又通了。她慢慢醒过来。",
+      "sleep->phone": "被消息吵醒 —— 先睁眼坐起来，再摸手机。",
+      "idle->phone": "手机举到脸前，那一小块光就跟着她走。",
+      "idle->desk": "起身往书桌那边走 —— 那边以前也是黑的。",
+      "idle->read": "下床去拿那本书。她还记得上次看到哪儿。",
+      "idle->draw": "坐到画板前。想画点什么，还没想好。",
+      "idle->window": "走到窗边。外面什么样，得自己看一眼。",
+      "desk->idle": "灯关掉。走回床上，房间又暗下来。",
+      "enter:desk": "书桌这边的灯亮了。她坐下来。",
+      "enter:read": "书翻开了。一页一页，慢慢看。",
+      "enter:draw": "笔落到纸上。",
+      "enter:window": "窗外的光落进来。",
+      "enter:sleep": "睡着了。房间安静下来。",
+      "enter:idle": "躺回床上。这里一直是她的位置。",
+      "task:douyin": "她开始刷$t。屏幕的光一下一下地换。",
+      "auto:idle": "没人说话了。她把手机放下，回到躺着。",
+      "quiet:idle": "没人说话的时候，她就只是躺着。房间还是这个房间。"
+    },
+    "quiet": {
+      "afterMs": 45000,
+      "repeatMs": 60000,
+      "lines": [
+        "房间还是这个房间。窗在左手边，书桌在另一头靠墙。",
+        "她躺着，四肢都松下来，屋里安静得能听见自己的呼吸。",
+        "手机屏这一小块光还亮着。这是她最早有的光。"
+      ]
+    },
+    "background": {
+      "_note": "空房间循环（2026-11-19 用户加的素材）：垫在一切画面之下、自己循环。角色片段切换 / 首个片段还没解码出来 / 画布冻结帧揭开的那几帧，露出来的就是这间空屋子，而不是纯黑。#stage 的双缓冲 video 仍然在最上层，角色片段是全画幅的，所以平时看不见它。改 src 就换背景，enabled:false 就回到原来的纯色底。",
+      "enabled": true,
+      "src": "clips/空房间/空房间-无缝循环.mp4",
+      "loop": true,
+    "fit": "contain",
+    "note": "5 秒无缝循环，1344x768（与角色素材同比例）。已转码成 H.264 High + yuv420p：原片是 High 4:4:4 Predictive，Chrome/Edge 不解（实机 MEDIA_ERR_DECODE 3），备份在 空房间-无缝循环.orig.mp4。2026-11-21：fit 从 cover 改 contain —— cover 会把底片放大到窗口高度、左右各裁一大块，家具被放大，和 contain 的角色层对不上；现在两层同框，黑边由 bgblur（同素材放大模糊）填。"
+    }
+  },
+  "presence": {
+    "_note": "保留接口形状，但 P0 的 player-v9.html 不消费 lastEvent 的 state（那是第一版的词表驱动）。P1 换成 qq-bridge 的 room:local 会话后，这里只报事实。",
+    "url": "/api/presence",
+    "pollMs": 500,
+    "phoneCooldownMs": 1500,
+    "phoneTarget": "phone",
+    "phonePaths": {
+      "idle": [
+        "grab"
+      ],
+      "sleep": [
+        "sleep_out",
+        "grab"
+      ],
+      "dreamwalk": [
+        "grab"
+      ]
+    }
+  },
+  "weather": {
+    "city": "哈尔滨",
+    "lat": 45.8038,
+    "lon": 126.535,
+    "timezone": "Asia/Shanghai",
+    "_note": "先固定哈尔滨；换城市只改这四行，不写死在 window-view.js 里"
+  },
+  "reading": {
+    "enabled": true,
+    "booksDir": "books",
+    "formats": [
+      "txt",
+      "md"
+    ],
+    "progressFile": "reading.json",
+    "chunkChars": 160,
+    "chunkMaxChars": 220,
+    "intervalMs": 90000,
+    "recallMs": 7200000,
+    "_note": "小说总开关。关掉时能力清单里不出现『看书』，不投喂也不推进度，已读过的记忆保留。",
+    "recallMsNote": "离开书架后那段原文还能在处境里留 2 小时（recallMs）—— 用户 11/14 要的是『她聊天时能提刚读到什么』。过期自动消失，不拿上周的句子当眼前。",
+    "pacing": "P2 定案（用户：按推荐）：每 90 秒只喂一小段原文，约 160 字、最多 220 字，按段落/句号边界断，绝不一次塞整章；进度写 reading.json，下次接着读。比调知识库更像『慢慢看』。"
+  },
+  "draw": {
+    "provider": "comfyui-local",
+    "endpoint": "http://127.0.0.1:8188",
+    "size": 768,
+    "timeoutMs": 60000,
+    "_note": "旧 P3 末端 drawing 用的参数（默认关）。真正出图走下面的 artwork；这份保留给 terminal.mjs 的 comfyWorkflow，不重复写一份词表。"
+  },
+  "artwork": {
+    "_note": "2026-11-14 定案：画画必须真的产出一张图。画板坐一会儿（minDrawMs）才起笔；本机 ComfyUI 8188 在线就用真文生图，没起/超时一律降级到本地程序化简笔画，绝不编造。图片落在 ~/.dsh/she-room-artworks —— 桥接 send-image 已放行的白名单根，且不是临时目录，所以桥接零改动、画也不会被磁盘清理冲掉。发画只接在手机/电脑上：画完回到设备前才发一次，页面高级区有开关。",
+    "enabled": true,
+    "size": 768,
+    "_size_note": "2026-11-14：必须 >= 768。NoobAI-XL 是 SDXL，按 1024 训练；512 出图会崩成色带+重复剪影（实测 512 废图、768/1024 正常）。768 是显存与速度的折中：8GB 卡约 12 秒，1024 约 16 秒。",
+    "minDrawMs": 4000,
+    "finishAfterMs": 12000,
+    "senseTtlMs": 600000,
+    "comfy": {
+      "enabled": true,
+      "endpoint": "http://127.0.0.1:8188",
+      "steps": 20,
+      "timeoutMs": 60000,
+      "probeMs": 1200,
+      "pollMs": 1500,
+      "maxPolls": 40,
+      "idleFreeMs": 180000,
+      "_note": "enabled 是「在线才用」，不是「必须在线」：每次起笔探测一次 /system_stats，连不上就走本地简笔画。maxPolls 40×1.5s=60s，留给「模型第一次从磁盘读 7G」。idleFreeMs：画完闲置 3 分钟就让 ComfyUI 卸载模型，把 7G 显存还给抖音和游戏；下一轮画再读一遍，多等十几秒。"
+    },
+    "tag": {
+      "enabled": true,
+      "endpoint": "http://127.0.0.1:8188",
+      "model": "wd-v1-4-moat-tagger-v2",
+      "threshold": 0.45,
+      "timeoutMs": 30000,
+      "_note": "本机 WD14 打标：画完再认一次「画上有什么」，她才能说「像是有花、盆栽」。moat 是最小的一档（326MB），16G 内存的机器别换 large。ComfyUI 没起、节点没装、超时 —— 一律静默，她只说颜色，绝不编内容。"
+    },
+    "share": {
+      "enabled": true,
+      "key": "",
+      "maxRetries": 3,
+      "retryMs": 8000,
+      "timeoutMs": 20000,
+      "inFlightMs": 60000,
+      "_note": "key 留空时从 qq-bridge/state/sessions.json 取唯一的 private 会话（再兜底 config.ownerQQ）。发的是本机插件通道 /api/socialV2/send-image，只带控制台令牌，不给意识开任意发文件的能力。timeoutMs 从 8s 提到 20s：桥接把图排在 sendChain 里，回执常要十几秒，8 秒会误判失败并重发（一张连发 3 次）。inFlightMs：同一张正在发时不再重复触发。2026-11-21：删掉 autoFreshMs —— 那套「她拿手机说句话，图就跟着发」的自动发布已经整个拿掉了，现在只有她自己开口说要发（shareRequest）才会发。"
+    },
+    "lines": {
+      "drew": "我画完了一张小图，纸上画的是",
+      "drewTail": "画已经收笔了，不用再盯着笔。",
+      "doneActivity": "画已经收笔了，纸上留着刚画好的小图；等我把笔放下，想给你看就说一声，我随时能发。",
+      "doneDoing": "笔已经放下了，正把这一段播完就回床",
+      "doneAtEasel": "画已经收笔了，纸上留着刚画好的小图；等我放下笔，想给你看就说一句「把这张发给你」，我当场就能发。",
+      "pending": "刚画好的小图还在我手里，还没发给你；想发的话我说一声就发。",
+      "pendingMany": "我手里攒着 {n} 张画好的小图，都还没发给你；想发的话我说一声，一张张发。",
+      "pile": "纸上一共攒着 {n} 张画好的小图，都还没给他看过。",
+      "atDevice": "手里的画就在这儿（一共 {n} 张还没发给你）；想发我就说一声「把这张发给你」，当场发。",
+      "shared": "我刚才把那张小图发给你了。",
+      "notSeen": "这张我还没亲眼看过，只知道机器念的那几个词；低头看一眼就真能看见。",
+      "_linesNote": "2026-11-14：以前只有单数口径（『纸上留着刚画好的小图』），她攒到三张也只认一张，那三张就一直发不出去。现在 pile/pendingMany 带 {n}，由 artwork.pendingCount() 填 —— 这是她『记得手里有几张』唯一的来源。"
+    }
+  },
+  "terminal": {
+    "_note": "P3 末端功能：动作稳定后才发生。只产生第一人称感知与经历日志，不驱动动作、不改播放、不生成意图；任何外部服务没起/超时/读不到一律降级为「没有」，绝不编造天气、书名、视频或画。开关都能在页面高级区单独拨。",
+    "enabled": {
+      "weather": true,
+      "douyin": true,
+      "reading": true,
+      "drawing": false,
+      "memory": true
+    },
+    "enabledNote": "reading 沿用顶层 reading.enabled（它同时决定能力清单里有没有『看书』）；drawing 默认关（ComfyUI 8188 实测未启动，开了也会降级空白画板）；memory 11/14 打开，但只回流 reading（见下面 kinds），她聊天时能提刚读到什么。",
+    "journalFile": "room-journal.jsonl",
+    "weather": {
+      "endpoint": "https://api.open-meteo.com/v1/forecast",
+      "cacheMs": 600000,
+      "timeoutMs": 6000
+    },
+    "douyin": {
+      "personaState": "~/.dsh/douyin-browser/memory/persona/state.json",
+      "recentMs": 600000,
+      "pollMs": 15000
+    },
+    "memory": {
+      "bridge": "http://127.0.0.1:3100",
+      "path": "/api/memory",
+      "minIntervalMs": 1800000,
+      "maxChars": 200,
+      "kinds": [
+        "reading"
+      ],
+      "kindsNote": "只把读书那一路写进 QQ 长期记忆；刷抖音的标题不进记忆库，避免把别人的视频标题记成她的经历。"
+    },
+    "drawing": {
+      "checkpoint": "NoobAI-XL-v1.1.safetensors",
+      "steps": 20,
+      "size": 768
+    }
+  },
+  "echo": {
+    "_note": "回响层：她自己调 window_look / 自己说『我去窗边看看』/ 自己调发送工具，才把这句愿望落到身体。用户问天气绝不直接驱动动作；认不出、过去时、意识断开一律不动。只读 qq-bridge 的本地 JSONL，启动时对齐游标不重放历史。",
+    "enabled": true,
+    "pollMs": 600,
+    "_pollMsNote": "她调发送工具后，房间多快读到。1500ms 时从『消息发出』到『身体开始动』要等近 2 秒才起步；600ms 只读文件增量，开销很小。",
+    "toolLogNote": "默认 <qq-bridge>/state/tool-calls.jsonl；chatLog 默认 state/chat-digest.jsonl。要改路径在这里写绝对路径 toolLog / chatLog。"
+  },
+  "activity": {
+    "_note": "用户 2026-11-12 定案：身体一次只做一件事。同一回合里『要去画画』和『要回消息』一起来，先回消息、回完再去画画；画画（含出发段）手占着，期间消息只攒着、不打断循环，一直画到她说画完了（或兜底）才放笔回床；画完想分享，得重新走到手机或电脑前。电脑前刷视频时本来就在设备前，就地回消息、不移动、不回床。判定与措辞由 activity.mjs 唯一给出。",
+    "busyStates": [
+      "draw"
+    ],
+    "replyInPlace": [
+      "desk"
+    ],
+    "settleMs": 2500,
+    "_settleMsNote": "必须小于 she_room 的 3 秒观察窗口（qq-bridge/src/she-room.js 的 SHE_ROOM_OBSERVE_MS）。v0.12 用 7000 时，工具在 3 秒内看不到任何变化，会如实回她『房间里暂时没动静，多半没听懂』，她就跟着说『我去不了画板』。2500 既压住同回合消息，又能让工具在窗口内看到动身。",
+    "inPlaceSettleMs": 3000,
+    "activeTimeoutMs": 60000,
+    "maxBusyMs": 480000,
+    "pendingTtlMs": 600000,
+    "incomingStates": [
+      "idle"
+    ],
+    "_incomingNote": "用户 2026-11-14 定案：在床上发呆收到消息，应该先看手机再回信息，然后才执行动作；除非她自己想去别处，回消息都得通过手机。回响层只认『有消息到了』这个事实（不解析内容），由活动流先派『去拿手机』并把身体占住，她随后想做的事排队等回完消息。她在画板 / 电脑前 / 自己正在别处做事时不拽回来。命令只是入队，页面仍从发呆循环的衔接帧起步，零跳帧。",
+    "incomingTimeoutMs": 90000,
+    "lines": {
+      "busy": "手上还画着呢，这会儿回不了消息，也不用急着起身；等画完了再去看。",
+      "pending": "刚才画画的时候你发过消息，我还没顾上看；想回得先拿起手机或去电脑前。",
+      "incoming": "刚来了一条消息，我得先拿起手机才看、才回得了；回完这句再去做别的。",
+      "held": "我说完这一句就去画画，先把手上的话说完。"
+    }
+  },
+  "device": {
+    "_note": "用户 2026-11-12 定案：发消息 / 分享这个能力接口只接在手机和电脑上。人在窗边、书架、画板前时手边没有能发消息的东西，想分享得先走过去；她真的发了消息，身体要同步去拿手机，说完自己回床。措辞与判定由 device.mjs 统一给出，写进【你现在能做的事】那一行（桥接白名单不用改，页面所见与注入逐字一致）。",
+    "sendSpots": [
+      "phone",
+      "desk"
+    ],
+    "lines": {
+      "phone": "手机就在手边，能看见你发的消息，也能给你发消息、把刚看见的东西分享给你",
+      "desk": "电脑就在面前，能刷抖音，也能在上面给你发消息、把刚看见的东西分享给你"
+    },
+    "elsewhere": "手机和电脑都不在手边，这会儿发不出消息；想说什么、想分享什么，得先拿起手机或去电脑前。没走过去之前，别说自己发过了",
+    "returnEnabled": true,
+    "returnAfterMs": 5000,
+    "_returnAfterMsNote": "发完消息到起身回床的等待。9 秒时用户体感『消息早发出去了，她才慢吞吞拿手机又躺回去』；5 秒够她把手放下，又不至于太急。",
+    "travelGraceMs": 0,
+    "fallbackMs": 45000,
+    "senseMaxAgeMs": 180000,
+    "strict": false,
+    "strictNote": "默认 false：只做『处境规则 + 身体同步 + 发完回床』，不拦 QQ 发送端点（保证对话不断）。true 需要桥接侧在发送前读 /api/device 的 canSend 配合，当前版本尚未接那道闸门，别误以为拨上就生效。",
+    "pluginNote": "plugins.message 的 stateClip 仍是 phone：发消息这件事在房间里就是『拿起手机』；电脑前发消息走 desk，两者都由 serve 的 /api/message 判定。"
+  },
+  "sendGate": {
+    "_note": "发消息门控（2026-11-18 用户定案，A 方案；2026-11-19 改口径）：桥接在真正发 QQ 之前 POST /api/send-gate 问一次。① 移动/赶路阶段一律不发（含去床、去窗边、去任何动作点的路上）；② 在床上必须 phone（看手机）且手机举到脸前才发；③ 看手机循环里同理；④ 只有手边真有设备的位置（书桌的电脑）能直接说，窗边/书架/画板必须先走回床边拿手机 —— 用户原话「在窗边站着也能回复，预期是在床上拿手机回复」。冲突时优先级：移动中禁发 > 床上必须用手机。等不到（waitMs）就放行，绝不断对话。waitMs=26000 的理由（2026-11-19 实机实测）：她在窗边时最坏要等这一轮循环播完 10s（window 循环 10.0s）+ 走回床边 2.4s（window_out）+ 拿手机 6.2s（grab）+ 上报，实测 19.4s 才放行 —— 20s 上限只剩 0.6 秒余量，一旦窗口循环刚起步就会超时放行，变成「她还在往回走，消息已经发出去了」。26000 给足一轮完整链路的余量。书桌例外（本来就能发）。",
+    "enabled": true,
+    "bedSpot": "bed",
+    "bedMustUsePhone": true,
+    "phoneFaceDelayMs": 350,
+    "waitMs": 26000,
+    "pollMs": 200,
+    "sendSpots": [
+      "phone",
+      "desk"
+    ],
+    "sleepingStates": [
+      "sleep",
+      "dreamwalk"
+    ]
+  },
+  "petLink": {
+    "_note": "桌宠那条线（2026-11-18 起；2026-11-19 改口径）：她走出房间以后，房间这台服务去指挥**桌面上那只大的**——dsh-pet@0.3.8 的「蓝毛小女仆」（display 常驻、106 个动作、路由 /dsh-pet-7340/*）。以前接的是 @linxin666/dsh-pet@0.4.8，那只渲染在 Harness 网页里，窗口一不在前台就看不见，用户原话「那只冒充的小的」，2026-11-19 已撤掉。base=auto 表示不写死端口 —— 两代都跑在 Harness 自己的 web server 上，端口每次启动随机，由 pet-link.mjs 扫 127.0.0.1 的 LISTENING 端口、先问 /dsh-pet-7340/state 再退回 /api/pet/state 认人。backend 写 auto 就按这个顺序探；写死 desk7340 / linxin 只认那一个。",
+    "enabled": true,
+    "base": "auto",
+    "backend": "desk7340",
+    "petId": "whale-girl-refined",
+    "deskPetId": "main",
+    "displayName": "蓝毛小女仆",
+    "actMap": {
+      "_note": "英文模式名（她的词表 pet-intent.mjs 用的那套）→ 0.3.8 的中文动作名（必须与 dsh-pet 包内 assets/config.jsonc 的 categories/events 里写的一模一样，写错会被回 unknown-animation）。换素材只改这张表。",
+      "wave": "点击回应-元气挥手",
+      "heart": "凭空生花",
+      "love": "动物环绕",
+      "jump": "原地跳跃抓碎头顶物品",
+      "spin": "小幅度原地360度旋转展示",
+      "sit": "原地小憩沉眠",
+      "stretch": "超大伸懒腰",
+      "bow": "女仆屈膝礼仪",
+      "shake": "东张西望",
+      "boba": "吃冰淇淋融化",
+      "eat": "大口吃零食",
+      "feed": "大口吃零食",
+      "read": "轻快记录",
+      "shy": "点击回应-害羞惊讶",
+      "cry": "打瞌睡被惊醒",
+      "angry": "点击回应-傲娇生气",
+      "pout": "点击回应-傲娇生气",
+      "cheer": "点击回应-开心跃动",
+      "surprise": "被吓一跳",
+      "umbrella": "摇扇纳凉",
+      "pat": "点击回应-挠痒咯咯笑",
+      "think": "深度思考碎碎念",
+      "play": "原地专心玩魔方",
+      "walk-left": "原地左转奔跑",
+      "walk-right": "原地左转奔跑",
+      "dance": "优雅女仆舞",
+      "wipe": "碎碎念-擦桌碎碎念",
+      "_note2": "2026-11-20：跳舞单独给了一条 mode。以前「跳个舞」被映射到 play（原地专心玩魔方），口令和画面根本对不上 —— 他说「跳个舞吧」，屏幕上是她蹲着玩魔方。",
+      "_note3": "2026-11-21：插件 106 条素材里有「碎碎念-擦桌碎碎念」（拿袖子擦），以前从没用过。擦屏幕现在是她真能做的一件事，不是嘴上说说。"
+    },
+    "walk": {
+      "_note": "走路/跑步（2026-11-20 二次返工）：用户原话「跑步后半段全是平移」「跑到一半卡一下」。根子是旧写法每 260px 分一段、段间站 500ms 收步，而动画只起一次 —— 10 秒后动画回待机，剩下的路全是纯位置插值。现在一段路只有一次 line 位移，时长压在动画里她真的在跑的那段窗口（travelCapMs=6.2s）里，跑完就停。tailMs=0：不再原地收步。",
+      "anim": "原地左转奔跑",
+      "animSec": 10.042,
+      "stepPx": 80,
+      "speedPxPerSec": 200,
+      "leadMs": 1100,
+      "tailMs": 0,
+      "maxSteps": 12,
+      "cyclePx": 260,
+      "budgetMs": 20000,
+      "clipMs": 10042,
+      "edgeX": 0.06,
+      "_note2": "速度 200px/s（约每秒一个身位），路太长时最多提到 380px/s；leadMs=1100 是动画开头正面转身那段，这 1.1 秒人不该平移。anim=原地左转奔跑（唯一一条真的在跑的素材），actMap 的 walk-left/right 同步改。",
+      "travelCapMs": 6200,
+      "minMs": 900,
+      "maxSpeedPxPerSec": 380,
+      "ratioPx": 2500
+    },
+    "spots": {
+      "_note": "落点（2026-11-21）：「赖在他图标上」「躲起来」不是动作，是「先走到那块地方，再坐下」。以前 she 只会「往左走两步」和「走到边」，没有落点 —— 蹲在哪儿全看运气。这里给两个落点：图标区（他桌面左边那一列图标附近）和躲藏时的贴边程度。数值是归一化 x（0=屏幕最左，1=最右），y 不动（她横着跑过去，竖直方向没有跑动素材，硬拉会变成飘）。",
+      "iconX": 0.12,
+      "iconXNote": "中心点落在 0.12（约 300px 处），身体正好压在桌面左列图标上，又不至于半个身子切出屏幕。实测她会被 walk.edgeX=0.06 夹住，所以别写比 0.06 更小的值。",
+      "perchAnim": "原地小憩沉眠",
+      "perchAnimNote": "坐下的那一段：原地小憩沉眠（打着盹坐住，10 秒一轮）。",
+      "hideAnim": "原地重力下蹲压缩",
+      "hideAnimNote": "躲起来蹲下的那一段：原地重力下蹲压缩（缩成一团）。比坐下更像「藏」。",
+      "hideEdgeX": 0.06,
+      "holdMs": 20000,
+      "holdMsNote": "坐到什么时候自己起来（毫秒）。太短像敷衍，太长会一直占着屏幕；20 秒是「赖一会儿」的量。中途有新动作/新指令时 act 的收手闹钟会被清掉，位置留在原地。"
+    },
+    "desk": {
+      "_note": "B 档（2026-11-21）：动他的窗口。窗口是活的、有主的，所以这里的每个数都是「限制」，不是「参数」。保护名单不在这里 —— 它写死在 desk-ops.mjs 里，配置改坏了也不至于把她自己关掉。",
+      "autoRestoreMs": 25000,
+      "autoRestoreNote": "收起来多少毫秒后自己放出来。必须留这条路：她在桌面上，你在房间里，窗口被收掉时你**没法跟她说话**让她放回来。25 秒 = 还感觉得到被捣乱，又不至于卡死。",
+      "batchLimit": 6,
+      "peekOffsetPx": 70,
+      "peekOffsetNote": "偷看时站在窗口左边外面多少像素。贴太近会挡住内容，太远不像「凑过去看」。",
+      "anim": {
+        "minimize": "用鲸鱼尾巴拍打地面",
+        "nudge": "原地敲击桌面互动",
+        "peek": "工作状态-原地踱步张望",
+        "restore": "点击回应-元气挥手"
+      },
+      "animNote": "一条都不新加素材：拍尾巴=把窗口拍下去，敲桌面=推一把，踱步张望=偷看，挥手=放出来了。"
+    },
+    "icons": {
+      "_note": "C 档（2026-11-21）：搬他的桌面图标。桌面是他摆的，所以一次只搬一个、搬完必须能放回去，回执里必须说得出是哪个。",
+      "anim": "原地跳跃抓碎头顶物品",
+      "restoreAnim": "点击回应-元气挥手",
+      "stepPx": 260,
+      "stepPxNote": "往旁边挪多远。挪太小像「抖了一下」，挪过头会跑到屏幕外 —— 执行时还会按屏幕宽度夹一次。"
+    },
+    "touch": {
+      "_note": "她被他戳（2026-11-21）。桌宠的点击是渲染进程里本地播一条 events.clicks 动画，服务端无痕（/state 没计数、/anim 不被写），所以只能自己在系统层听鼠标：desk-click.ps1 挂 WH_MOUSE_LL 报按下/松开，click-sense.mjs 判命中和动作，serve 把结果挂进她处境里的 recent 行。只在她出门（carrier=desk）时启动。",
+      "enabled": true,
+      "size": 462,
+      "sizeNote": "她的显示宽度（CSS px），跟桌宠配置 pets[].size 一致。命中框按插件的 HIT_BOX（640×360 里 200,50–440,335）从这块宽度里算 —— 不是整个窗口，窗口外还圈着一大圈气泡余量。",
+      "tapMaxMs": 420,
+      "tapMaxMsNote": "按下到松开在这以内、且没怎么动 = 戳一下。再久就按「按住」算。",
+      "holdMs": 650,
+      "holdMsNote": "按住超过这么久、又没挪动 = 按住不放。这条和 tap 互斥：时间到了但手没动，就是「按住」。",
+      "dragPx": 18,
+      "dragPxNote": "位移超过这么多（CSS px，按 DPI 折算后比）= 被拎起来拖走。太小会把「手抖」判成拖拽。",
+      "throwSpeed": 900,
+      "throwSpeedNote": "拖完松手的速度（CSS px/s）超过这个 = 被扔出去。她飞出去那一下是他甩的，不是自己走的。",
+      "mergeMs": 3000,
+      "mergeMsNote": "两次打扰隔这么久以内、同类就合并成一次：连戳五下说的是「连着戳了 5 下」，不是五行废话。",
+      "senseTtlMs": 45000,
+      "senseTtlMsNote": "多久之内还算「刚才」。超过就不提 —— 三分钟前被戳一下，现在说话不该还挂着。",
+      "pollMs": 400,
+      "pollMsNote": "多久读一次她此刻的位置（/pose）。点击命中用的是按下那一刻的位置快照，间隔太长会把「她刚好走开」判成没点中。",
+      "history": 12,
+      "react": {
+        "_note": "被戳时她嘴上回一句（走桌宠头顶那个气泡，和聊天消息同一条队列）。单戳不说话：桌宠自己已经在播「点击回应」动画，屏幕上已经有反应了；只有连戳到 minTaps、被按住、被拖走、被扔出去才开口 —— 那才是他真在跟她闹。冷却按「一句话」算，不按点击算。",
+        "enabled": true,
+        "cooldownMs": 9000,
+        "cooldownMsNote": "两句反应之间至少隔这么久。太密会变成顶着气泡一直说话，他戳得越欢她越吵。",
+        "minTaps": 3,
+        "minTapsNote": "连着戳到几下才开口。1 = 戳一下就说话（不推荐：会和桌宠的点击动画叠加成双重反应）。",
+        "lines": {
+          "tap": ["干嘛呀～", "戳我做什么", "痒……", "别戳了别戳了", "再戳我要生气了"],
+          "hold": ["按着我干嘛", "手拿开啦"],
+          "drag": ["哎——放我下来", "拎哪儿去呀"],
+          "throw": ["你把我扔哪儿去！", "哇——"]
+        }
+      }
+    },
+    "autonomy": {
+      "_note": "她在桌面上自己动（2026-11-21）。动作语义与触发规则在 pet-actions.json（逐条含义、闸门、需求、预算），这里只放几个「跑起来才需要」的时间参数；不写的项用 pet-autonomy.mjs 里的默认值。规则是规则、参数是参数，别把「什么时候该演」写到这里来 —— 那样两边会各有一套说法。",
+      "tickMs": 20000,
+      "tickMsNote": "多久问一次「她现在有理由动吗」。问得勤只是白算，动得勤不勤由 pet-actions.json 的 rules.budget 管。",
+      "eventTtlMs": 600000,
+      "eventTtlMsNote": "「他刚夸我」这类事件的有效期。十分钟后还拿它当由头，就成了「二十分钟前夸一句，现在突然跳舞」。",
+      "senseTtlMs": 300000,
+      "senseTtlMsNote": "「我刚才干了什么」在她处境里挂多久。太长会拿半小时前的动作当刚发生的事说。",
+      "ignoredAfterSec": 2700,
+      "ignoredAfterSecNote": "他多久没说话算「被冷落」（记一条事件，心情掉一点，也是「闹脾气」那类动作的由头）。",
+      "speakCooldownMs": 90000,
+      "speakCooldownMsNote": "她自主动作想开口时的冷却。不设就会一句接一句，变成顶着气泡念台词。"
+    },
+    "probeTimeoutMs": 700,
+    "callTimeoutMs": 2500,
+    "cacheMs": 60000,
+    "maxProbe": 64,
+    "concurrency": 16,
+    "act": {
+      "_note": "动作时长（2026-11-20）：以前是 4200，但每条轨道都是 10.042 秒 —— 演到 42% 就被收手掐掉，用户原话「每个动作只做一点点，马上就被掐断了」。现在按片段全长走，让它自己演完；要提前打断只有「新动作 / stop」这条真口令。",
+      "holdMs": 10042,
+      "pools": {
+        "fun": [
+          "play",
+          "cheer",
+          "jump",
+          "spin",
+          "heart",
+          "dance"
+        ],
+        "eat": [
+          "eat",
+          "boba"
+        ],
+        "mood": [
+          "heart",
+          "love",
+          "shy",
+          "cheer",
+          "pat",
+          "pout",
+          "dance"
+        ],
+        "sad": [
+          "cry",
+          "pout",
+          "angry"
+        ],
+        "calm": [
+          "sit",
+          "think",
+          "stretch",
+          "bow"
+        ],
+        "greet": [
+          "wave",
+          "bow",
+          "jump"
+        ],
+        "phone": [
+          "read"
+        ],
+        "all": [
+          "play",
+          "read",
+          "eat",
+          "boba",
+          "wave",
+          "jump",
+          "spin",
+          "heart",
+          "love",
+          "shy",
+          "cry",
+          "angry",
+          "cheer",
+          "bow",
+          "shake",
+          "stretch",
+          "sit",
+          "umbrella",
+          "pat",
+          "surprise",
+          "think",
+          "pout",
+          "dance"
+        ]
+      },
+      "_catalogNote": "每个动作的意思（2026-11-20）：她只看到名字会照着字面瞎做，做完也说不清这个动作意味着什么。catalog 是「画面在做什么 / 在表达什么 / 什么时候用 / 她该怎么说出口」四件事，awareness.mjs 的 actMeaningLines 从这里生成（outCapabilityLines 调用它）给她读的那几行。say 必须是 pet-intent.mjs 的 ACTIONS 真能解析回去的口令（null = 她说不了，只能由外部触发）。 group/order 只决定讲给她听时怎么排列。",
+      "catalog": [
+        {
+          "mode": "wave",
+          "say": "招手",
+          "does": "抬起一只手，左右晃两下",
+          "means": "打招呼、道别，或者想让他看你一眼",
+          "when": "他来了、他要走、你有话想说又不敢直说",
+          "group": "招呼",
+          "order": 1
+        },
+        {
+          "mode": "bow",
+          "say": "鞠躬",
+          "does": "提着裙角屈膝行礼",
+          "means": "郑重地道谢、认真道歉，或者应下他的事",
+          "when": "真心谢他、认错",
+          "group": "招呼",
+          "order": 2
+        },
+        {
+          "mode": "jump",
+          "say": "蹦一下",
+          "does": "原地跳起来，去抓头顶掉下来的东西",
+          "means": "雀跃，忍不住的高兴",
+          "when": "有好消息、被表扬了",
+          "group": "高兴",
+          "order": 3
+        },
+        {
+          "mode": "spin",
+          "say": "转个圈",
+          "does": "原地慢慢转一整圈",
+          "means": "显摆，心情好到想给他看",
+          "when": "换了身衣服、被夸好看",
+          "group": "高兴",
+          "order": 4
+        },
+        {
+          "mode": "cheer",
+          "say": "蹦一蹦",
+          "does": "原地一蹦一蹦，开心得停不下来",
+          "means": "特别高兴，给他打气",
+          "when": "他做成了事、你想说「加油」",
+          "group": "高兴",
+          "order": 5
+        },
+        {
+          "mode": "heart",
+          "say": "撒花",
+          "does": "凭空开出一片小花",
+          "means": "喜欢他、夸他、给他打气",
+          "when": "他帮了你、给了你东西、想让气氛软一点",
+          "group": "高兴",
+          "order": 6
+        },
+        {
+          "mode": "love",
+          "say": "贴贴",
+          "does": "一圈小小的东西围着你转",
+          "means": "想往他身边靠、求抱",
+          "when": "想被哄、想往他身边靠",
+          "group": "撒娇",
+          "order": 7,
+          "obscure": true
+        },
+        {
+          "mode": "pat",
+          "say": "摸头",
+          "does": "缩起身子咯咯笑，像被摸了头",
+          "means": "想被摸一下、想要安慰",
+          "when": "想要他摸一下、难过求哄",
+          "group": "撒娇",
+          "order": 8,
+          "obscure": true
+        },
+        {
+          "mode": "shy",
+          "say": "害羞",
+          "does": "捂住脸，扭一下身子",
+          "means": "被夸得不好意思、被看穿了，或者有点俏皮",
+          "when": "被夸、被戳中心事",
+          "group": "撒娇",
+          "order": 9
+        },
+        {
+          "mode": "pout",
+          "say": "嘟嘴",
+          "does": "撅起嘴，把脸别到一边",
+          "means": "闹别扭、赌气",
+          "when": "不痛快，但不想吵起来",
+          "group": "不痛快",
+          "order": 10
+        },
+        {
+          "mode": "angry",
+          "say": "生气",
+          "does": "叉起腰皱起眉，重重跺一下脚",
+          "means": "被惹到了、有点上火",
+          "when": "他惹你、事情不顺",
+          "group": "不痛快",
+          "order": 11
+        },
+        {
+          "mode": "shake",
+          "say": "看看四周",
+          "does": "脑袋转来转去，东看看西看看",
+          "means": "好奇、想找点什么",
+          "when": "拒绝、不情愿",
+          "group": "闲着",
+          "order": 12
+        },
+        {
+          "mode": "cry",
+          "say": "打瞌睡",
+          "does": "头一点一点往下垂，猛地又醒过来",
+          "means": "困得撑不住了",
+          "when": "难受、觉得被冷落",
+          "group": "闲着",
+          "order": 13
+        },
+        {
+          "mode": "sit",
+          "say": "坐下",
+          "does": "坐下来，慢慢打起盹",
+          "means": "累了、想歇会儿、发呆",
+          "when": "说累、想安静、想就这么陪着他",
+          "group": "闲着",
+          "order": 14
+        },
+        {
+          "mode": "stretch",
+          "say": "伸懒腰",
+          "does": "手举过头顶，把整个身子拉长",
+          "means": "刚醒、犯困、松一口气",
+          "when": "睡醒、坐久了、忙完一阵",
+          "group": "闲着",
+          "order": 15
+        },
+        {
+          "mode": "umbrella",
+          "say": "摇扇",
+          "does": "摇着扇子给自己扇风",
+          "means": "热、悠闲，慢慢晃着",
+          "when": "天热、无所事事",
+          "group": "闲着",
+          "order": 16
+        },
+        {
+          "mode": "think",
+          "say": "想事情",
+          "does": "手托着下巴，头顶冒出一串念头",
+          "means": "认真琢磨、纠结",
+          "when": "拿不定主意、需要想一想",
+          "group": "闲着",
+          "order": 17
+        },
+        {
+          "mode": "play",
+          "say": "玩一会",
+          "does": "蹲下来，专心玩手里的东西",
+          "means": "无聊找点事做、打发时间",
+          "when": "没人说话、在等他回来",
+          "group": "闲着",
+          "order": 18
+        },
+        {
+          "mode": "boba",
+          "say": "吃冰淇淋",
+          "does": "捧着一盒冰淇淋，一勺一勺吃",
+          "means": "想吃点凉的甜的，偷个懒",
+          "when": "嘴馋、想放松一下",
+          "group": "吃",
+          "order": 19
+        },
+        {
+          "mode": "eat",
+          "say": "吃东西",
+          "does": "捧起零食大口吃",
+          "means": "饿了、嘴馋",
+          "when": "饭点、他提到吃的",
+          "group": "吃",
+          "order": 20
+        },
+        {
+          "mode": "feed",
+          "say": null,
+          "does": "就着他的手吃东西",
+          "means": "被喂、被照顾",
+          "when": "他亲手喂你",
+          "note": "这不是她自己能点的动作，是他伸手过来",
+          "group": "吃",
+          "order": 21
+        },
+        {
+          "mode": "surprise",
+          "say": "吃惊",
+          "does": "浑身一颤，往后缩一下",
+          "means": "被吓到了、完全没想到",
+          "when": "突然的响动、意外的消息",
+          "group": "被惊到",
+          "order": 22
+        },
+        {
+          "mode": "read",
+          "say": null,
+          "does": "掏出小本子，飞快地记几笔",
+          "means": "把这件事记下来，别忘",
+          "when": "有要想住的事",
+          "note": "这个词她暂时说不出口（词表里没有对应口令），先只作含义说明",
+          "group": "记东西",
+          "order": 23
+        },
+        {
+          "mode": "dance",
+          "say": "跳个舞",
+          "does": "跳一支女仆舞（转圈、提裙、行礼）",
+          "means": "想给他看点好看的，心情松快",
+          "when": "他说「跳个舞吧」、气氛轻松的时候",
+          "group": "高兴",
+          "order": 7
+        },
+        {
+          "mode": "wipe",
+          "say": "擦屏幕",
+          "does": "抬起袖子，在屏幕上来回擦两下",
+          "means": "嫌他屏幕脏、顺手给他擦一擦，或者闲着找点事做",
+          "when": "他说屏幕上都是灰、键盘前吃了东西；或者你闲得发慌想给他做点什么",
+          "group": "闲着",
+          "order": 24
+        }
+      ]
+    },
+    "hideOnReturn": false,
+    "_hideNote": "她回屋时要不要把桌面那只收起来。**false = 常驻**（2026-11-19 用户定案：他一开始就说过「桌宠会常驻」，而且现在桌面上只剩这一只——收起来等于她整个人从桌面上消失）。true = 回屋收起，只在出门时出现。",
+    "lock": {
+      "_note": "待机静止（2026-11-19 用户定案）：拿住 0.3.8 的占用锁 —— 锁在时随机动作链停、当前帧 pause，屏幕上那只真的一动不动；带 lock=<id> 的点播仍能播（anim/position），右键菜单与碎碎念不受影响。他直接点一下桌宠，客户端会 force 放锁（那是「换我来玩」），serve 每 20 秒拿回来。enabled:false 就回到「她自己乱动」。",
+      "enabled": true,
+      "id": "she-room",
+      "ttlSec": 3600
+    },
+    "bubble": {
+      "_note": "聊天内容走桌宠气泡（2026-11-19 用户定案）：房间页不加框，她说的话直接显示在她头顶那个碎碎念的框里 —— 这就是「她开口」。只显示她回的（chat-digest 里 role=assistant）那一句，他发给她的不进气泡。duration 按字数算（perCharMs），两头夹在 minMs~maxMs。anim:false = 只出字不连带动画（待机是定住的，每来一句就抖一下等于变相乱动）。whisperQuietMs：安静这么久才叫一次碎碎念 —— 插件自己的定时排程已关（会盖掉刚说的话），改由 serve 调度。",
+      "enabled": true,
+      "minMs": 6000,
+      "maxMs": 16000,
+      "perCharMs": 260,
+      "anim": false,
+      "whisperQuietMs": 240000
+    },
+    "place": {
+      "_note": "摆位（2026-11-19）：以前是 mode:'instant' 一帧到位，那就是瞬移。现在默认走 line 滑过去，最长 place.maxDurMs；真要立刻到位（截图、调试）显式传 mode:'instant'。",
+      "mode": "line",
+      "maxDurMs": 6000
+    },
+    "idle": {
+      "_note": "自然待机（2026-11-19 用户改口径，取代 v0.43 的「锁死」）：以前拿占用锁把她按在最后一帧，用户原话「一直静止」。真正的开关是插件的随机权重 animationWeights —— 默认只有 idle:10 / turn:5 / move:5，剩下 80% 全落到随机类别动作，所以她一直在换姿势。把权重改成只留 idle，插件自己的待机链就只剩「待机呼吸休闲」：在原地自然呼吸、不换姿势、不挪窝。这是复用插件原有逻辑，不是另起一套。mode:lock 是旧行为（真的一点不动），mode:off 是放任随机演。",
+      "mode": "weights",
+      "anim": "待机呼吸休闲",
+      "weights": {
+        "idle": 100,
+        "turn": 0,
+        "move": 0
+      },
+      "ensureWeights": true,
+      "checkMs": 600000
+    }
+  },
+  "reflection": {
+    "_note": "P2 低频自省：房间只负责『什么时候叫她想一次』，想什么、要不要动全在意识侧。不伪造意图、不主动发 QQ 消息。",
+    "enabled": true,
+    "mode": "bridgeWake",
+    "minIntervalMs": 2700000,
+    "maxIntervalMs": 3600000,
+    "dailyCap": 20,
+    "minStateHoldMs": 600000,
+    "requireLinked": true,
+    "reason": "admin",
+    "bridgeStatesPath": "/api/socialV2/states",
+    "bridgeWakePath": "/api/socialV2/wake",
+    "onFailure": "silent",
+    "note": "45–60 分钟抖动一次 + 一天最多 20 次；到点调 qq-bridge 的主动唤醒（同一会话/同一人格/同一记忆）。reserved2 下唤醒不投递 QQ，所以不会变成『她老来找我聊天』。桥接没起就静默跳过，本地绝不替她编一个想做什么。"
+  },
+  "dreamwalk": {
+    "_note": "P2 彩蛋。只在**清醒**时出现（睡着绝不触发），精力低 / 困 / 很久没做事时轻轻来一下，播完自动回发呆。",
+    "enabled": true,
+    "requireLinked": true,
+    "blockedStates": [
+      "sleep",
+      "dreamwalk"
+    ],
+    "energyBelow": 38,
+    "quietMs": 1800000,
+    "idleOnlyAfterMs": 900000,
+    "cooldownMs": 7200000,
+    "probability": 0.35,
+    "note": "三选一即可：精力 < 38 且安静 > 30 分钟，或在发呆里待了 > 15 分钟；命中后再过一次 35% 骰子，且全局冷却 2 小时。她意识清醒，只是走神晃了一下 —— 不是睡觉，绝不接 sleep 链。"
+  },
+  "reference": {
+    "_note": "完整循环大文件只作三段拼接的逐帧验收基准，绝不进 clips。看电脑的循环态(4.202s)不在这两部完整版里，是单独另做的。",
+    "splices": [
+      {
+        "name": "画画",
+        "parts": [
+          "画画/段1_起身坐椅开始画画.mp4",
+          "画画/段2_画画_无缝循环.mp4",
+          "画画/段3_复原回床.mp4"
+        ],
+        "full": "画画/三段连贯.mp4"
+      },
+      {
+        "name": "看书",
+        "parts": [
+          "看书/下床拿书.mp4",
+          "看书/段1_打开书_无缝循环_可播放版.mp4",
+          "看书/段2_合书放回_回到床上_可播放版.mp4"
+        ],
+        "full": "看书/看书完整版.mp4"
+      },
+      {
+        "name": "睡觉",
+        "parts": [
+          "睡觉/段1_入睡过渡.mp4",
+          "睡觉/段2_睡觉_无缝循环.mp4",
+          "睡觉/段3_睡醒_回到起始帧.mp4"
+        ],
+        "full": "睡觉/三段连贯_验收版.mp4"
+      },
+      {
+        "name": "看电脑·开心",
+        "parts": [
+          "看电脑/下床B_开心版.mp4",
+          "看电脑/中段_走到电脑前_开机_看屏幕.mp4",
+          "看电脑/尾段_复原回床.mp4"
+        ],
+        "full": "看电脑/完整循环_开心版.mp4"
+      },
+      {
+        "name": "看电脑·犹豫",
+        "parts": [
+          "看电脑/下床A_犹豫版.mp4",
+          "看电脑/中段_走到电脑前_开机_看屏幕.mp4",
+          "看电脑/尾段_复原回床.mp4"
+        ],
+        "full": "看电脑/完整循环_犹豫版.mp4"
+      }
+    ],
+    "extras": [
+      "看窗/看窗.mp4",
+      "梦游/看窗.mp4"
+    ]
+  },
+  "eye": {
+    "_note": "她的眼睛（2026-11-19）：瞄一眼他的屏幕。截屏用 ffmpeg gdigrab（约 1 秒），再数一遍他开着哪些窗口 —— 标题是「他在干什么」最准的信号。取标题走 Get-Process（0.8s），不走 tasklist /v：中文 Windows 上那个要 30 秒，比截屏慢一个数量级。打标（WD14）默认关：对桌面截图它只会吐 anime 角色标签，信息量低还占 ComfyUI 的内存；要看细节再显式传 tags:true。只在她主动要看时抓，不常驻录屏，一分钟最多 maxPerMin 眼。她出门在外面时（carrier=desk）眼睛常开，每 everyMs 瞄一眼，处境里那句「刚才看见」才会一直是新的；在房间里不开。",
+    "enabled": true,
+    "dir": ".eye",
+    "width": 960,
+    "quality": 6,
+    "captureTimeoutMs": 12000,
+    "tag": false,
+    "tagTimeoutMs": 20000,
+    "comfy": "http://127.0.0.1:8188",
+    "tagModel": "wd-v1-4-moat-tagger-v2",
+    "tagThreshold": 0.4,
+    "maxPerMin": 6,
+    "appLimit": 6,
+    "windowsTimeoutMs": 8000,
+    "whileOut": true,
+    "everyMs": 180000
+  }
+}

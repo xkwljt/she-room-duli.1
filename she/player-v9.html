@@ -1,0 +1,1912 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>她 · 她的房间（第二版）</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --bg:#050a12;
+    /* 2026-11-21：观测窗口默认收掉 —— 右边那 322px 一直在挤画面，用户要的是「看屋子」。
+       要读处境时按 M 或点顶栏「处境」，右栏才展开（body.mind-on）。 */
+    --sidebar:0px; --mindw:322px; --colgap:0px; --gap:14px; --pad:16px;
+    --glass:rgba(10,18,30,.76);
+    --glass-soft:rgba(10,18,30,.60);
+    --line:rgba(146,186,232,.16);
+    --line-hi:rgba(146,186,232,.34);
+    --txt:#e7f1fc; --sub:#a3b9d1; --dim:#6f89a3;
+    --blue:#82b8f2; --amber:#e7bd82; --green:#7ed6a8; --red:#e99c90;
+    --font:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;
+  }
+  html,body{height:100%;background:var(--bg);color:var(--txt);overflow:hidden;font-family:var(--font)}
+  button,input{font-family:var(--font)}
+
+  /* ── 画面层：独立堆叠上下文，内部 video 的 z-index 不会跑出来盖住 UI ── */
+  /* 万一真的露底，也露房间主色而不是纯黑（黑闪根因之一：元素自带近黑底色） */
+  #stage{position:fixed;inset:0;z-index:0;isolation:isolate;overflow:hidden;background:#0d1622}
+  #stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;
+    background:transparent;transform-origin:40% 54%;transition:transform .18s ease-out;opacity:0}
+  /* 画面本身的颜色：H.264 High/yuv420p 转码后比原片灰一档，这里补回饱和与对比。
+     2026-11-21 用户反馈「灰蒙蒙、饱和度低」——根因不是素材，是上面那层全屏半透明蓝光
+     （screen 混合会把黑色抬成蓝灰、把台灯的暖黄中和掉）。提亮改由素材自己承担，
+     叠光只留很淡的一层做氛围，否则整个画面就像蒙了雾。 */
+  #stage video#va,#stage video#vb{filter:brightness(1.06) saturate(1.22) contrast(1.05)}
+  /* 空房间底片：垫在双缓冲之下自己循环。
+     为什么要有：角色片段是全画幅的，正常播放时它一点都露不出来；它只在
+     「换段的交叉淡化 / 首个片段还没解码出第一帧 / 冻结帧揭开」这些缝隙里顶上 ——
+     那些缝隙以前露的是 #stage 的纯色底，看起来就是黑一下。
+     层级写 0，而且不能用 #stage video 的 opacity:0（那是双缓冲自己管的显隐）。 */
+  #stage video#bgroom{z-index:1;opacity:0;object-fit:contain;
+    transition:opacity .6s ease;pointer-events:none}
+  #stage video#bgroom.on{opacity:1}
+  /* 背景延展：把同一间屋子放大、模糊、压暗，垫在最底下。
+     为什么要有（2026-11-21）：窗口不是 16:9 时，contain 的画面上下会留黑边，
+     一条硬黑边看着像「播放器没铺满」。底片原来是 cover —— 那等于把 1344x768
+     拉到窗口高度、左右各裁掉一大块，背景里的家具被放大，和 contain 的角色层
+     完全对不上，画面就散了。现在两层都 contain（严格同框），黑边交给这层模糊延展。
+     contain 时 video 画面外的区域是透明的，正好透出下面的模糊层。 */
+  #stage video#bgblur{z-index:0;opacity:0;object-fit:cover;
+    filter:blur(58px) saturate(.85) brightness(.36);
+    transform:scale(1.18);transform-origin:50% 50%;
+    transition:opacity .8s ease;pointer-events:none}
+  #stage video#bgblur.on{opacity:1}
+  /* 延展层上面再压一层上下渐隐：靠近画面的地方轻轻透出来，越往边上越沉进黑里。
+     不这么做的话，竖长窗口里那两片模糊会一直"亮着"，看着像没对焦的双胞胎画面。
+     2026-11-21 调淡：原来 .90/.55 压到纯黑，窗口比 16:9 高的时候上下两片死黑，
+     反而像播放器没铺满。现在 .74/.40 让模糊的房间透一点儿出来，过渡自然些。 */
+  #stage::before{content:'';position:absolute;inset:0;z-index:1;pointer-events:none;
+    background:linear-gradient(180deg,
+      rgba(5,10,18,.60) 0%, rgba(5,10,18,.32) 26%, rgba(5,10,18,0) 46%,
+      rgba(5,10,18,0) 54%, rgba(5,10,18,.32) 74%, rgba(5,10,18,.60) 100%)}
+  /* 冻帧要和视频层吃同一份色彩滤镜，否则换段那一两帧会先灰一下再恢复。 */
+  #freeze{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;z-index:9;
+    opacity:0;pointer-events:none;filter:brightness(1.06) saturate(1.22) contrast(1.05)}
+  /* 环境微光：没开灯的那半边不再沉进黑里，家具轮廓看得见；亮处不会被洗白。
+     强度取 model-v9.json 的 room.ambientLight（0 = 关掉，回到纯夜戏）。
+     2026-11-21 两改：先抬到 .26 让暗处轮廓浮出来（用户要「别全黑、看得出全貌」），
+     结果整个画面蒙上一层蓝灰、饱和度像掉了 —— 提亮挪给视频层的 brightness/saturate，
+     这里退回很淡的一层，只做「家具不是纯黑」这点事，不许再当主光源。 */
+  #stage::after{content:'';position:absolute;inset:0;z-index:10;pointer-events:none;
+    opacity:var(--ambient,1);mix-blend-mode:screen;
+    background:
+      radial-gradient(118% 86% at 50% 54%,
+        rgba(150,182,220,.15) 0%, rgba(112,142,182,.085) 44%,
+        rgba(70,92,124,.04) 70%, rgba(0,0,0,0) 86%),
+      linear-gradient(180deg, rgba(124,150,188,.06) 0%, rgba(0,0,0,0) 34%, rgba(124,150,188,.055) 100%)}
+  #stage.attention video:not(#bgblur){animation:push .7s ease-in-out}
+  @keyframes push{0%{transform:scale(1)}42%{transform:scale(var(--push,1.055))}
+    62%{transform:scale(var(--push,1.055))}100%{transform:scale(1)}}
+
+  /* ── UI 层：grid 明确分区，中央留空给画面，谁也不盖谁 ── */
+  #ui{position:fixed;inset:0;z-index:20;pointer-events:none;
+    display:grid;grid-template-columns:minmax(0,1fr) var(--sidebar);
+    grid-template-rows:auto minmax(0,1fr) auto;
+    column-gap:var(--colgap);row-gap:var(--gap);padding:var(--pad)}
+  #ui > *{transition:opacity .3s ease,transform .3s ease}
+  /* 2026-11-21：半透明黑压暗减一档（.42/.58/.30 → .30/.44/.18）。
+     它只是保证顶栏和按钮在亮画面上看得清，压太狠等于给整幅画蒙灰。 */
+  #veil{position:absolute;inset:0;z-index:0;pointer-events:none;
+    background:
+      linear-gradient(180deg,rgba(4,9,16,.30) 0%,rgba(4,9,16,0) 18%,
+                      rgba(4,9,16,0) 62%,rgba(4,9,16,.44) 100%),
+      linear-gradient(90deg,rgba(4,9,16,0) 66%,rgba(4,9,16,.18) 100%)}
+  .card{pointer-events:auto;background:var(--glass);border:1px solid var(--line);
+    border-radius:14px;backdrop-filter:blur(18px) saturate(125%);
+    -webkit-backdrop-filter:blur(18px) saturate(125%);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.055),0 18px 48px rgba(0,0,0,.48)}
+
+  /* 顶栏：两块小胶囊，不横着糊住整条画面 */
+  #topbar{grid-column:1/-1;grid-row:1;display:flex;align-items:flex-start;
+    justify-content:space-between;gap:12px;pointer-events:none}
+  .brand{pointer-events:auto;display:flex;align-items:center;gap:11px;padding:9px 15px;
+    background:var(--glass-soft);border:1px solid var(--line);border-radius:12px;
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+  .brand-dot{width:8px;height:8px;border-radius:50%;background:var(--green);
+    box-shadow:0 0 0 4px rgba(126,214,168,.14),0 0 14px rgba(126,214,168,.7);
+    animation:breathe 3.4s ease-in-out infinite}
+  @keyframes breathe{0%,100%{opacity:1}50%{opacity:.42}}
+  .brand-title{font-size:14px;font-weight:600;letter-spacing:1.2px;color:#f0f7ff}
+  .brand-sub{font-size:10.5px;color:var(--dim);margin-top:2px;letter-spacing:.4px}
+  .top-right{display:flex;align-items:center;gap:9px;pointer-events:none}
+  #presence{pointer-events:auto;font-size:11.5px;font-weight:600;letter-spacing:.3px;
+    padding:8px 13px;border-radius:10px;border:1px solid var(--line);
+    background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    display:flex;align-items:center;gap:8px;white-space:nowrap}
+  #presence::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--dim)}
+  #presence.on{color:var(--green);border-color:rgba(126,214,168,.34)}
+  #presence.on::before{background:var(--green);box-shadow:0 0 10px rgba(126,214,168,.8)}
+  #presence.off{color:var(--amber);border-color:rgba(231,189,130,.32)}
+  #presence.off::before{background:var(--amber)}
+  #presence.warn{color:var(--amber)}
+  button{font-size:12px;color:#c3d8ee;background:rgba(125,175,230,.10);
+    border:1px solid rgba(146,186,232,.24);border-radius:9px;padding:8px 12px;cursor:pointer;
+    transition:background .16s,border-color .16s,color .16s,transform .16s;white-space:nowrap}
+  button:hover{background:rgba(125,175,230,.22);border-color:var(--line-hi);color:#fff;transform:translateY(-1px)}
+  button:active{transform:translateY(0)}
+  button.gate{color:#eacba3;background:rgba(231,189,130,.09);border-color:rgba(231,189,130,.26)}
+  button.gate:hover{background:rgba(231,189,130,.20);color:#fff}
+  button.say{color:#f0d9ae;background:rgba(231,189,130,.14);border-color:rgba(231,189,130,.34)}
+  button.say:hover{background:rgba(231,189,130,.26);color:#fff}
+  button.ghost{background:var(--glass);border-color:var(--line);color:var(--sub);
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);pointer-events:auto}
+  kbd{font:inherit;font-size:10px;color:var(--dim);border:1px solid var(--line);
+    border-radius:4px;padding:1px 5px;margin-left:7px}
+
+  /* 左上提示 / 报错 / 听到的反馈，不再散落到画面上 */
+  #toasts{grid-column:1;grid-row:2;align-self:start;justify-self:start;
+    display:flex;flex-direction:column;gap:8px;max-width:min(520px,72%);pointer-events:none}
+  #error,#heard,#tip{font-size:12px;line-height:1.6;border-radius:9px;padding:8px 12px;
+    border:1px solid transparent;opacity:0;transition:opacity .3s}
+  #error:not(:empty),#heard:not(:empty){opacity:1;pointer-events:auto}
+  #error{color:#ffc4b8;background:rgba(58,20,20,.72);border-color:rgba(233,156,144,.3);
+    white-space:pre-wrap;max-height:170px;overflow:auto}
+  #heard{color:#cfe4fa;background:rgba(10,24,42,.74);border-color:var(--line)}
+  #tip{opacity:1;color:var(--dim);font-size:11px;padding:2px 2px;background:none;border:none}
+
+  /* 她刚画的：画完浮出来给看一眼，15 秒自己缩成小缩略图（画一直在画板上，不会丢）；
+     点缩略图再展开、点 × 立刻收。以前是 186px 常驻卡片，画完就一直挂在那儿挡画面。 */
+  #artwork{display:none;width:186px;padding:9px 9px 8px;pointer-events:auto;
+    border-color:rgba(231,189,130,.30);background:rgba(18,26,38,.82);
+    transition:width .22s ease,padding .22s ease}
+  #artwork.show{display:block;animation:awIn .7s ease both}
+  @keyframes awIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  #artwork .aw-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;gap:4px}
+  #aw-status{font-size:10px;color:var(--dim);flex:1;min-width:0;text-align:right}
+  #aw-fold{flex:none;width:18px;height:18px;padding:0;line-height:16px;font-size:14px;
+    color:var(--dim);background:transparent;border:1px solid transparent;border-radius:5px;
+    cursor:pointer;pointer-events:auto}
+  #aw-fold:hover{color:#fff;border-color:var(--line)}
+  #aw-img{width:100%;aspect-ratio:1/1;object-fit:cover;display:block;border-radius:8px;
+    background:#f7f2e7;border:1px solid rgba(231,189,130,.22);cursor:zoom-out}
+  #aw-title{margin-top:7px;font-size:10.5px;color:var(--sub);line-height:1.5}
+  #artwork.mini{width:54px;padding:3px;border-color:rgba(231,189,130,.20)}
+  #artwork.mini .aw-head,#artwork.mini #aw-title{display:none}
+  #artwork.mini #aw-img{width:46px;border-radius:6px;cursor:zoom-in}
+
+  /* 旁白字幕层已撤（2026-11-21）：那句「她躺着，听不出房间有多大」是第三视角解说，
+     既穿帮（像是有人在旁边念），又和她后来知道的房间全貌打架。演示页现在只留画面，
+     她自己要说的在 QQ 里说；页面不再替她旁白。 #aware 元素保留一个空壳，
+     因为 /api/room 的 awareness 字段仍在（给需要调试的人用），只是不再往屏幕上写。 */
+  #aware{display:none}
+
+  /* 右侧：她此刻读到的处境。默认不在场（见 :root 那条注释），要读时按 M / 点「处境」。 */
+  #mind{grid-column:2;grid-row:2;align-self:start;max-height:100%;
+    display:none;flex-direction:column;overflow:hidden}
+  body.mind-on{--sidebar:var(--mindw);--colgap:var(--gap)}
+  body.mind-on #mind{display:flex;animation:mindIn .26s ease both}
+  @keyframes mindIn{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
+  #mind-head{padding:14px 15px 11px;border-bottom:1px solid rgba(146,186,232,.11);flex:none}
+  .card-kicker{font-size:10px;letter-spacing:1.6px;color:var(--blue);text-transform:uppercase;margin-bottom:6px}
+  #mind-head h2{font-size:14.5px;font-weight:600;color:#f0f7ff;letter-spacing:.5px}
+  #mind-state{display:inline-block;margin-top:9px;font-size:10.5px;color:var(--green);
+    background:rgba(126,214,168,.10);border:1px solid rgba(126,214,168,.22);
+    border-radius:20px;padding:3px 9px}
+  .mind-actions{display:flex;gap:6px;margin-top:11px}
+  .mind-actions button{font-size:11px;padding:6px 10px}
+  #mind-body{overflow:auto;min-height:0;padding:12px 15px 14px;scrollbar-width:thin;
+    scrollbar-color:rgba(146,186,232,.28) transparent}
+  #mind-text{font-size:12.5px;line-height:1.72;color:#dbe9f8;min-width:0}
+  .mind-line{display:flex;gap:9px;padding:8px 0;border-bottom:1px dashed rgba(146,186,232,.10)}
+  .mind-line:last-child{border-bottom:none}
+  .mind-line.plain{color:var(--sub);white-space:pre-wrap}
+  .mind-tag{flex:none;align-self:flex-start;font-size:10.5px;line-height:1.5;color:var(--blue);
+    background:rgba(130,184,242,.11);border:1px solid rgba(130,184,242,.22);
+    border-radius:6px;padding:2px 7px;white-space:nowrap}
+  .mind-val{flex:1;min-width:0;overflow-wrap:anywhere;white-space:pre-wrap}
+  .mind-empty{font-size:12.5px;color:var(--dim);line-height:1.7;padding:6px 0}
+  #mind-foot{font-size:10.5px;line-height:1.6;color:var(--dim);
+    border-top:1px solid rgba(146,186,232,.11);padding-top:10px;margin-top:10px}
+  #mind.folded #mind-body{display:none}
+  #mind.folded #mind-head{border-bottom:none}
+
+  /* 底部控制台 */
+  #hud{grid-column:1/-1;grid-row:3;padding:12px 15px 13px;display:flex;flex-direction:column;gap:9px}
+  .hud-bar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;min-width:0}
+  #line{font-size:11.5px;color:var(--sub)}
+  #line > span{white-space:nowrap}
+  #state{color:#eaf4ff;font-size:12.5px;font-weight:600;padding:4px 10px;border-radius:8px;
+    background:rgba(130,184,242,.14);border:1px solid rgba(130,184,242,.24);
+    transition:background .2s,color .2s}
+  #state.flash{background:rgba(130,184,242,.42);color:#fff}
+  .info-chip{padding:3px 8px;border-radius:7px;background:rgba(146,186,232,.07);
+    border:1px solid rgba(146,186,232,.12);color:var(--sub)}
+  #task{color:var(--amber)}
+  #event{color:var(--dim)}
+  .divider{width:1px;height:14px;background:var(--line);margin:0 2px}
+  #linkline{font-size:11px}
+  .seg{padding:3px 9px;border-radius:7px;border:1px solid rgba(146,186,232,.18);
+    color:var(--dim);font-size:11px;display:flex;align-items:center;gap:6px}
+  .seg::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.65}
+  .seg.ok{color:var(--green);border-color:rgba(126,214,168,.30);background:rgba(126,214,168,.07)}
+  .seg.bad{color:var(--red);border-color:rgba(233,156,144,.30);background:rgba(233,156,144,.07)}
+  .seg.observe{color:var(--sub)}
+  #linkreason{color:var(--dim);font-size:11px;line-height:1.5;flex:1;min-width:180px}
+  .hud-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:start}
+  .group{min-width:0}
+  .group-label{font-size:10px;letter-spacing:1.3px;color:var(--dim);margin-bottom:6px}
+  .btnrow{display:flex;gap:6px;flex-wrap:wrap}
+  .btnrow button{font-size:11.5px;padding:7px 11px}
+  #cmdrow{display:flex;gap:8px}
+  #cmd{flex:1;min-width:140px;font-size:12.5px;color:#e2eefb;
+    background:rgba(255,255,255,.045);border:1px solid rgba(146,186,232,.22);
+    border-radius:9px;padding:8px 12px;outline:none;transition:border-color .16s,background .16s}
+  #cmd:focus{border-color:rgba(130,184,242,.55);background:rgba(255,255,255,.08)}
+  #cmd::placeholder{color:#607a94}
+  #hud.compact .hud-actions,#hud.compact #cmdrow,#hud.compact #linkline,#hud.compact #advanced{display:none}
+  /* 人工开关只留强制睡 / 强制醒；其余调试项默认收起，不占主界面 */
+  #advanced{font-size:11px;color:var(--dim);border-top:1px dashed rgba(146,186,232,.12);padding-top:5px}
+  #advanced summary{cursor:pointer;list-style:none;user-select:none;padding:2px 0}
+  #advanced summary::-webkit-details-marker{display:none}
+  #advanced summary::before{content:"▸ ";color:var(--blue)}
+  #advanced[open] summary::before{content:"▾ "}
+  .advanced-body{display:flex;gap:6px;flex-wrap:wrap;padding:8px 0 2px}
+  .advanced-body button{font-size:11px;padding:5px 9px}
+  .advanced-body button[data-term].on{border-color:rgba(122,222,168,.55);background:rgba(122,222,168,.12);color:#bff2d7}
+  .term-label,#terminal-status{align-self:center;color:#7c96b2}
+  #terminal-status{font-size:10.5px}
+  .term-note{font-size:10.5px;color:#66809a;line-height:1.6;padding:4px 0 2px}
+
+  /* 沉浸模式：只留画面和一个可恢复的小按钮 */
+  body.immersive #ui > *:not(#topbar){opacity:0;pointer-events:none}
+  body.immersive #topbar .brand,body.immersive #presence{opacity:0;pointer-events:none}
+  /* 她出门了：人不在了，屋子还在。
+     2026-11-19 用户原话「该黑屏还是黑屏，没有房间的循环待机动画」——
+     以前这里是一整块近乎纯黑的径向渐变盖住全屏（#05060a → #000），
+     空房间底片明明在底下播着，也被盖得一点不剩。
+     现在只压暗、不盖死：底片透出来，前台那两路角色视频和冻结帧藏掉（她真的不在屋里），
+     门缝那道光留着，看起来是「人刚走出去，屋子还亮着」而不是「断线了」。 */
+  #gone{position:fixed;inset:0;z-index:70;opacity:0;pointer-events:none;
+    transition:opacity 1.1s ease;
+    background:radial-gradient(130% 95% at 84% 66%,rgba(6,8,13,.10),rgba(4,5,9,.30) 58%,rgba(0,0,0,.46) 88%)}
+  #gone::after{content:"";position:absolute;top:16%;bottom:8%;right:9.5%;width:3px;border-radius:2px;
+    background:linear-gradient(to bottom,rgba(255,224,176,0),rgba(255,214,150,.55) 22%,rgba(255,206,140,.32) 68%,rgba(255,224,176,0));
+    box-shadow:0 0 28px 8px rgba(255,196,120,.13);opacity:.85}
+  body.gone #gone{opacity:1;pointer-events:auto}
+  body.gone #stage{filter:saturate(.7) brightness(.74)}
+  /* 人不在屋里：角色画面整体撤掉，只剩空房间底片（连它的模糊延展一起留）。
+     .on 不给它撤（那才是要走出来的东西）。 */
+  body.gone #stage video:not(#bgroom):not(#bgblur),
+  body.gone #stage canvas{opacity:0 !important}
+  /* 聊天内容不在这里显示（2026-11-19 定案）：房间页只管演身体，保持干净。
+     他发的话走桌宠头顶那个气泡，和她的碎碎念同一个框。 */
+  body.immersive #btn-immersive{position:fixed;right:16px;bottom:16px;top:auto;
+    opacity:.38;transform:none}
+  body.immersive #btn-immersive:hover{opacity:1}
+
+  /* 窄屏：处境面板缩成浮层，控制台换两行 */
+  @media (max-width:1080px){
+    :root{--mindw:280px;--gap:10px;--pad:12px}
+    .hud-actions{grid-template-columns:minmax(0,1fr)}
+    #mind-text{font-size:12px}
+  }
+  @media (max-width:760px){
+    #ui{grid-template-columns:minmax(0,1fr)}
+    #mind{grid-column:1;grid-row:2;justify-self:end;width:min(300px,100%);max-height:44%}
+    #aware{grid-column:1;max-width:100%}
+    #toasts{max-width:52%}
+    .brand-sub{display:none}
+  }
+  @media (max-height:620px){
+    #mind{max-height:100%}
+    #mind-head{padding:10px 13px 9px}
+    #mind-body{padding:9px 13px}
+    #hud{padding:9px 13px;gap:7px}
+    .group-label{margin-bottom:4px}
+    .btnrow button{padding:6px 9px}
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <!-- 空房间底片：自己循环，只负责「别再黑一下」。src 由 boot() 按 model.room.background 填。 -->
+  <video id="bgblur" muted playsinline loop preload="auto" aria-hidden="true"></video>
+  <video id="bgroom" muted playsinline loop preload="auto" aria-hidden="true"></video>
+  <video id="va" muted playsinline preload="auto"></video>
+  <video id="vb" muted playsinline preload="auto"></video>
+  <canvas id="freeze" width="1280" height="730"></canvas>
+</div>
+
+<!-- 她出门了：舞台压暗、只剩门缝那一道光。载体切回房间时自动退掉。 -->
+<div id="gone" aria-hidden="true"></div>
+
+<div id="ui">
+  <div id="veil"></div>
+
+  <div id="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <div><div class="brand-title">她的房间</div><div class="brand-sub">第二版 · 只看她</div></div>
+    </div>
+    <div class="top-right">
+      <span id="presence" class="off">读取链路中…</span>
+      <button id="btn-mind" class="ghost"><span id="mind-label">处境</span><kbd>M</kbd></button>
+      <button id="btn-immersive" class="ghost"><span id="immersive-label">沉浸模式</span><kbd>H</kbd></button>
+    </div>
+  </div>
+
+  <div id="toasts">
+    <div id="tip">H 沉浸画面 · M 看她此刻读到什么</div>
+    <div id="error"></div>
+    <div id="heard"></div>
+    <div id="artwork" class="card">
+      <div class="aw-head"><span class="card-kicker">她刚画的</span><span id="aw-status">还没画</span><button id="aw-fold" title="收起（画留在画板上）">×</button></div>
+      <img id="aw-img" alt="她刚画好的一张小图">
+      <div id="aw-title"></div>
+    </div>
+  </div>
+
+  <div id="aware"></div>
+
+  <aside id="mind" class="card">
+    <div id="mind-head">
+      <div class="card-kicker">意识 · 观测窗口</div>
+      <h2>她此刻读到的处境</h2>
+      <span id="mind-state"></span>
+      <div class="mind-actions">
+        <button id="mind-fold">收起</button>
+      </div>
+    </div>
+    <div id="mind-body">
+      <div id="mind-text"></div>
+      <div id="mind-foot">这段会逐字注入 QQ 那个意识（同一份人格卡与记忆）。关掉后逐字退回第一版的房间行。</div>
+    </div>
+  </aside>
+
+  <section id="hud" class="card">
+    <div class="hud-bar" id="line">
+      <span id="state">加载中</span><span class="divider"></span>
+      <span id="clip" class="info-chip"></span><span id="spot" class="info-chip"></span>
+      <span id="task"></span><span id="time" class="info-chip"></span>
+      <span id="event"></span>
+      <button id="btn-collapse" class="ghost" style="margin-left:auto;font-size:11px;padding:4px 9px">收起控制台</button>
+    </div>
+    <div class="hud-bar" id="linkline">
+      <span id="seg-bridge" class="seg observe">① 桥接</span>
+      <span id="seg-qq" class="seg observe">② QQ 登录</span>
+      <span id="seg-dsh" class="seg observe">③ DeepSeek 能思考</span>
+      <span id="linkreason"></span>
+    </div>
+    <div class="hud-actions">
+      <div class="group">
+        <div class="group-label">让她做点什么</div>
+        <div class="btnrow">
+          <button data-action="desk" data-via="happy">看电脑 · 开心下床</button>
+          <button data-action="desk" data-via="reluctant">看电脑 · 犹豫下床</button>
+          <button data-action="read">去看书</button>
+          <button data-action="draw">去画画</button>
+          <button data-action="window">去窗边</button>
+          <button data-action="phone">看手机</button>
+          <button data-action="idle">回床上躺着</button>
+        </div>
+      </div>
+      <div class="group">
+        <div class="group-label">人工开关</div>
+        <div class="btnrow">
+          <button class="gate" data-link="forceSleep">强制睡</button>
+          <button class="gate" data-link="forceWake">强制醒</button>
+        </div>
+      </div>
+    </div>
+    <details id="advanced">
+      <summary>高级 · 调试开关（平时不用碰）</summary>
+      <div class="advanced-body">
+        <button id="toggle-link" class="gate">手工拨链路</button>
+        <button data-link="auto">切到自动三段判定</button>
+        <button data-link="manual">切回手工演示</button>
+        <button id="mind-gate">关掉注入</button>
+        <button id="artwork-share" class="gate">发画给我：开</button>
+      </div>
+      <div class="advanced-body" id="terminal-row">
+        <span class="term-label">末端功能</span>
+        <button data-term="weather">真实天气</button>
+        <button data-term="douyin">刷抖音感知</button>
+        <button data-term="reading">小说投喂</button>
+        <button data-term="drawing">出画</button>
+        <button data-term="memory">回流 QQ 记忆</button>
+        <button id="book-import">导入书…</button>
+        <input id="book-file" type="file" accept=".txt,.md,.epub,text/plain,text/markdown" hidden>
+        <select id="book-pick" title="书架上的书"></select>
+        <button id="book-switch">换到这本</button>
+        <span id="terminal-status"></span>
+      </div>
+      <div class="term-note">书架：点「导入书…」选 .txt / .md / .epub（epub 会在导入时转成纯文本；也可以直接丢进 镜头\其他内容\she\books\），再确认「小说投喂」是开的。架上放了好几本时，用下拉选一本、点「换到这本」，她会从头读。她走到书架后会每 90 秒读一小段原文，进度存在 reading.json，下次接着读；读到的那段会在处境里留 2 小时，挑出来的一句会进 QQ 长期记忆。换天气城市改 model-v9.json 的 weather 四行。这里的「出画」是旧感知开关；真正出图与发画由画板那条链路负责，没起 ComfyUI 就用本地简笔画。「发画给我」是人工总闸：关掉后她只把画留在画板上，不会往 QQ 发。「回流 QQ 记忆」现在只回流读书，不回流刷到的视频。</div>
+    </details>
+    <div id="cmdrow">
+      <input id="cmd" placeholder="跟她说句话…（词表兜底，回车发送）" autocomplete="off" spellcheck="false">
+      <button id="send" class="say">说</button>
+    </div>
+  </section>
+</div>
+
+<script type="module">
+import { SheEngine } from './engine.mjs';
+import { RoomMind } from './room.mjs';
+import { TaskBridge, onHostCommand } from './plugins.mjs';
+import { parseCommand } from './commands.mjs';
+
+const $ = id => document.getElementById(id);
+const stage = $('stage');
+let engine = null;
+let model = null;
+let room = null;
+let bridge = null;
+let demoId = 1;
+let cutName = null;
+let cutWatchdog = 0;
+let awareTimer = 0;
+let lastCmdId = 0;
+let cmdStarted = false;
+let lastLinked = null;
+let lastCarrierAt = 0;   // 上次跟服务端对「她在哪具身体里」的时刻（兜底轮询用）
+
+function endCut() {
+  if (!cutName) return;
+  cutName = null;
+  clearTimeout(cutWatchdog);
+  stage.classList.remove('attention');
+  engine?.endCut();
+}
+
+function startCut(name) {
+  const conf = model.cutaways?.[name];
+  if (!conf) { engine.endCut(); return; }
+  cutName = name;
+  if (conf.type === 'effect') {
+    // 换段中不推。cut 是「注意到你」的镜头轻推，可换段本身已经有画面变化
+    // （角色走位、灯亮起来），两个撞在一起就是用户说的「每次换到另一个循环，
+    // 画面总会放大缩小一次」。
+    // 2026-11-21 二改：用户已经提过两次，索性把推近彻底关掉（scale 1 = 不动）。
+    // cut 状态照旧按时结束 —— 引擎的 flush 要等它。想恢复一点呼吸感，把
+    // model-v9.json 的 cutaways.look.scale 改成 1.02 即可（这段判断会自动放行）。
+    const shifting = Boolean(engine?.busy || engine?.pendingAction || engine?.pendingPhone);
+    const zoom = Number(conf.scale);
+    if (!shifting && Number.isFinite(zoom) && zoom > 1.001) {
+      stage.style.setProperty('--push', String(zoom));
+      stage.classList.remove('attention');
+      void stage.offsetWidth;
+      stage.classList.add('attention');
+    }
+    clearTimeout(cutWatchdog);
+    cutWatchdog = setTimeout(endCut, conf.ms || 900);
+    return;
+  }
+  engine.endCut();
+}
+
+function fail(error) {
+  $('error').textContent = String(error?.stack || error);
+  console.error(error);
+}
+
+// 旁白已撤（2026-11-21，见 CSS 里 #aware 那段注释）：页面不再替她说第三视角的解说词。
+// 她此刻读到的处境仍然逐字在「处境」面板里（/api/awareness），只是不往画面上飘字。
+function paintAwareness() {}
+
+function showHeard(parsed) {
+  const el = $('heard');
+  if (!parsed) { el.textContent = ''; return; }
+  el.textContent = parsed.ok
+    ? `听懂了：${parsed.label}${parsed.task ? ` · ${parsed.task}` : ''}`
+    : `没听懂这句话（试试：去看书 / 去窗边 / 打开电脑看会抖音吧）`;
+  clearTimeout(showHeard.timer);
+  showHeard.timer = setTimeout(() => { el.textContent = ''; }, 4000);
+}
+
+function note(text) {
+  const el = $('heard');
+  el.textContent = text;
+  clearTimeout(showHeard.timer);
+  showHeard.timer = setTimeout(() => { el.textContent = ''; }, 3000);
+}
+
+// 一句话 -> 演出。词表只作手工兜底，主路径是动作按钮（结构化意图）。
+function dispatch(input) {
+  if (!engine) return null;
+  const parsed = parseCommand(input, model);
+  showHeard(parsed);
+  if (!parsed.ok) return parsed;
+  if (!engine.linked) { note('她睡着了，等意识连上再叫她做事。'); return parsed; }
+  room?.noteInput();
+  const event = { type: parsed.type, task: parsed.task ?? null, via: parsed.via ?? null,
+                  // source 决定这条事件的分量：device / activity 是自动回归（可以让路），
+                  // 没有 source 或 user/she 是人跟意识下的令（立刻生效）。
+                  source: (input && typeof input === 'object' ? input.source : null) ?? null,
+                  // hurry：发消息门控推过来「先去拿手机」，他正等着回话 —— 别再多演一轮。
+                  hurry: (input && typeof input === 'object' ? input.hurry === true : false),
+                  id: `cmd-${demoId++}`, text: parsed.text };
+  engine.handleEvent(event);
+  // 「注意到你」的镜头轻推，只在**画面本来不会变**的时候才给。
+  // 2026-11-21 用户连着两次说「每次换到另一个循环，画面总会放大缩小一次」：
+  // 她在换段时画面本来就在变（角色走位、灯亮起来），再叠一个 1.02 的推近，
+  // 看起来就像播放器自己在缩放。换段时一律不推。
+  const shifting = Boolean(engine.busy || engine.pendingAction || engine.pendingPhone
+    || (Array.isArray(engine.queue) && engine.queue.length));
+  if (parsed.type !== 'phone' && !shifting) engine.requestCut('look');
+  return parsed;
+}
+
+function localEvent(type, via) {
+  if (!engine) return;
+  if (!engine.linked) { note('她睡着了，等意识连上再叫她做事。'); return; }
+  room?.noteInput();
+  engine.handleEvent({ type, via: via || null, id: `demo-${demoId++}` });
+}
+
+// >>> stage-core
+// 双缓冲舞台。v9 增两点：
+//   ① 按每个 clip 的 fps 分别设冻帧 / 就绪等待（24fps 与 60fps 素材混用，不能用一个全局值）
+//   ② 结束段 -> 发呆首帧 有 3.6~4.0 的轻微跳，用画布短交叉淡化盖住，绝不动 video 的 transition
+// timingFor(src) 返回 { fps, role, name }；不传时完全退回 v8 的固定参数，行为不变。
+function createStage({ videos, canvas, ctx, timingFor = () => ({}), onClipError = () => {}, onClipOk = () => {} }) {
+  const READY_SEEK_MS = 250;
+  // v0.11：以前要等 8 秒才认「这段没加载出来」，那 8 秒里画面就是黑的。
+  // 素材已经压到 3–4MB、本地秒开，4 秒足够判失败；失败时保留旧前台继续播，绝不切到空视频。
+  const READY_GUARD_MS = 4000;
+  const FREEZE_MS = 300;
+  const BLEND_MS = 200;
+  // currentTime 停多久算「被掐停了」，超过就用挂钟补时（见 adapter.getTime）。
+  const STALL_MS = 2500;
+  let lastT = -1;          // 上一次看到的 currentTime
+  let lastTAt = Date.now();// 它上一次变化的时刻
+  let drift = 0;           // 掐停之后补上的秒数
+  let seekSince = 0;       // 这次 seek 从什么时候开始没回来（0 = 没在 seek）
+  const normSrc = (s) => { try { return encodeURI(String(s)); } catch { return String(s); } };
+  const timing = (src) => {
+    const t = timingFor(src) || {};
+    const fps = Number(t.fps) > 0 ? Number(t.fps) : 60;
+    const frameMs = 1000 / fps;
+    return {
+      fps,
+      role: t.role || null,
+      name: t.name || null,
+      freezeMs: Math.max(FREEZE_MS, frameMs * 10),
+      readySeekMs: Math.max(READY_SEEK_MS, frameMs * 8)
+    };
+  };
+  let front = 0;
+  let pending = null;
+  let pendingAt = 0;       // 这次换源从什么时候开始等首帧（超时就不再挡着 duration）
+  let unfreeze = 0;
+  let blendTimer = 0;
+
+  const fg = () => videos[front];
+  const bg = () => videos[1 - front];
+
+  function show(el, on) {
+    el.style.opacity = on ? '1' : '0';
+    el.style.zIndex = on ? '2' : '1';
+  }
+
+  for (let i = 0; i < videos.length; i += 1) show(videos[i], i === 0);
+  canvas.style.opacity = '0';
+
+  function paintFreeze() {
+    const v = fg();
+    const w = v.videoWidth | 0;
+    const h = v.videoHeight | 0;
+    if (!w || !h || !ctx) return false;
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
+    try { ctx.drawImage(v, 0, 0, w, h); } catch { return false; }
+    return true;
+  }
+
+  function hideFreeze() {
+    if (unfreeze) { clearTimeout(unfreeze); unfreeze = 0; }
+    if (blendTimer) { clearTimeout(blendTimer); blendTimer = 0; }
+    canvas.style.transition = 'none';
+    canvas.style.opacity = '0';
+  }
+
+  // 黑闪根因之三（v0.7 补）：跨段切换时 settle() 会先点亮新 <video>，但那时它
+  // 还没 play()，Chromium 解码器里没有帧，露出来的就是舞台底色 —— 纯黑。
+  // 双缓冲只保证「不在同一个元素上 load()」，不保证新元素立刻有画面。
+  // 所以**每一次**换片段都先用画布盖住旧帧，等新前台真的吐出第一帧再淡出；
+  // 不再只在「结束段→发呆」那一处盖。
+  function coverUntilReady(incoming, ms) {
+    if (!paintFreeze()) return;                 // 画的是旧前台当前帧（此时 front 还没切）
+    if (blendTimer) clearTimeout(blendTimer);
+    if (unfreeze) { clearTimeout(unfreeze); unfreeze = 0; }
+    canvas.style.transition = 'none';
+    canvas.style.opacity = '1';
+    void canvas.offsetWidth;
+    let released = false;
+    let guard = 0;
+    const release = () => {
+      if (released) return;
+      released = true;
+      clearTimeout(guard);
+      incoming.removeEventListener('timeupdate', onFrame);
+      incoming.removeEventListener('playing', onFrame);
+      canvas.style.transition = `opacity ${ms}ms ease-out`;
+      canvas.style.opacity = '0';
+      blendTimer = setTimeout(() => { canvas.style.transition = 'none'; blendTimer = 0; }, ms + 40);
+    };
+    const onFrame = () => {
+      if (incoming.readyState >= 2 && !incoming.seeking) release();
+    };
+    incoming.addEventListener('timeupdate', onFrame);
+    incoming.addEventListener('playing', onFrame);
+    // 兜底：解码器卡住也绝不永久盖住画面（按 24fps 素材约 10 帧的余量）。
+    guard = setTimeout(release, Math.max(ms + 60, 420));
+  }
+
+  function freezeAcrossSeek(v, seek) {
+    if (paintFreeze()) canvas.style.opacity = '1';
+    if (unfreeze) { clearTimeout(unfreeze); unfreeze = 0; }
+    const off = () => {
+      v.removeEventListener('seeked', onSeeked);
+      v.removeEventListener('timeupdate', onTick);
+      if (unfreeze) { clearTimeout(unfreeze); unfreeze = 0; }
+    };
+    // 循环点 seek(0)：seeked 只代表定位完成，不代表解码器已经画出新帧。
+    // 必须等一次真正带着 HAVE_CURRENT_DATA 的 timeupdate，否则那一瞬仍是黑。
+    const onTick = () => {
+      if (v.readyState < 2 || v.seeking) {
+        v.addEventListener('timeupdate', onTick, { once: true });
+        return;
+      }
+      off(); hideFreeze();
+    };
+    const onSeeked = () => {
+      v.removeEventListener('seeked', onSeeked);
+      v.addEventListener('timeupdate', onTick, { once: true });
+    };
+    v.addEventListener('seeked', onSeeked, { once: true });
+    seek();
+    unfreeze = setTimeout(() => { off(); hideFreeze(); }, timing(fg().dataset.src || '').freezeMs);
+  }
+
+  // 解码失败 / 加载超时。2026-11-16：Firefox 的 H264ChangeMonitor 在切换不同
+  // 分辨率的片段时会偶发抛 ConvertSampleToAVCC，一次失败不该把整间屋子钉死。
+  // 旧实现有三个后果：错误框永远不清除、_awaitReady 永远挂着（引擎再也不派
+  // play/seek）、前台一直停在上一帧 —— 用户看到的就是「只有看手机会动，其它全坏」。
+  // 现在：先原地重试（换一个 URL 让解码器重新起一次），失败才放弃；放弃也必须
+  // 把挂起的 ready 交还引擎，并把错误框清掉，让下一条动作照常演出。
+  function abortClip(p, reason) {
+    if (p.clear) p.clear();
+    try { p.el.pause(); } catch {}
+    show(p.el, false);
+    if (pending !== p) { hideFreeze(); return; }
+    // 换 URL 重试一次（不重编码、不改前台），常见的一次性解码器错乱就此自愈。
+    if (!p.retried) {
+      p.retried = true;
+      p.data = false; p.seeked = false; p.failed = false;
+      const base = p.el.dataset.src || '';
+      const again = base + (base.includes('?') ? '&' : '?') + 'retry=' + Date.now();
+      p.el.dataset.src = base;              // 计时仍按原片段的 fps / role
+      arm(p);
+      try { p.el.src = again; p.el.load(); } catch {}
+      p.guard = setTimeout(() => {
+        if (p !== pending) return;
+        if (p.failed || p.el.error || p.el.readyState < 2) {
+          p.failed = true;
+          abortClip(p, p.el.error || new Error('重试后仍没吐出第一帧'));
+          return;
+        }
+        p.data = true; p.seeked = true; settle(p);
+      }, READY_GUARD_MS);
+      return;
+    }
+    pending = null;
+    hideFreeze();
+    try { fg().play().catch(() => {}); } catch {}
+    // 关键：把挂起的 go() 交还引擎，否则这一轮之后所有动作都卡在半路。
+    const ready = adapter._awaitReady;
+    adapter._awaitReady = null;
+    if (ready) { try { ready(); } catch {} }
+    onClipError(p.el.dataset.src || '', reason);
+  }
+
+  function settle(p) {
+    if (p !== pending || !p.data || !p.seeked) return;
+    if (p.failed || p.el.error) { abortClip(p, p.el.error || new Error('片段解码失败')); return; }
+    pending = null;
+    p.clear();
+    onClipOk();                            // 上一次的解码错误已经过去，别让红框一直挂着
+    const outgoing = fg();
+    const incoming = p.el;
+    // 2026-11-17：循环片段交给 <video> 自己回绕。
+    // 老做法是引擎每播满一轮就 playClip 一次，落在这里的 seek(0)：先拿冻帧画布盖住画面、
+    // 再等 seeked + 一帧 timeupdate 才揭开 —— 那一下静止就是他看到的「看手机每二点四秒卡一卡」。
+    // 原生 loop 由解码器内部回绕，不 seek、不盖、不闪；引擎改用「时间倒退」认循环点。
+    incoming.loop = timing(incoming.dataset.src || '').role === 'loop';
+    // 所有跨段切换都盖，不只是「结束段→发呆」那一下。
+    coverUntilReady(incoming, p.blend ? BLEND_MS : Math.max(BLEND_MS, 240));
+    front = videos.indexOf(incoming);
+    show(incoming, true);
+    outgoing.pause();
+    show(outgoing, false);
+    const ready = adapter._awaitReady;
+    adapter._awaitReady = null;
+    if (ready) ready();
+  }
+
+  function arm(p) {
+    const el = p.el;
+    const t = timing(el.dataset.src || '');
+    const onData = () => {
+      if (p.data) return;
+      p.data = true;
+      clearTimeout(p.timer);
+      try { el.currentTime = 0; } catch { p.seeked = true; settle(p); }
+      p.timer = setTimeout(() => { p.seeked = true; settle(p); }, t.readySeekMs);
+    };
+    const onSeeked = () => {
+      if (!p.data) return;
+      p.seeked = true;
+      clearTimeout(p.timer);
+      settle(p);
+    };
+    // 浏览器不认这段编码时，loadeddata 永远不来 —— 监听 error 才能立刻知道，
+    // 而不是默默等超时、把黑画面切到前台。
+    const onError = () => {
+      if (p.failed || (p.data && p.seeked)) return;
+      p.failed = true;
+      abortClip(p, el.error || new Error('视频解码失败（浏览器不支持这段编码）'));
+    };
+    el.addEventListener('loadeddata', onData);
+    el.addEventListener('canplay', onData);
+    el.addEventListener('seeked', onSeeked);
+    el.addEventListener('error', onError);
+    p.clear = () => {
+      el.removeEventListener('loadeddata', onData);
+      el.removeEventListener('canplay', onData);
+      el.removeEventListener('seeked', onSeeked);
+      el.removeEventListener('error', onError);
+      clearTimeout(p.timer);
+      clearTimeout(p.guard);
+    };
+  }
+
+  function setSrc(src) {
+    const norm = normSrc(src);
+    if (fg().dataset.src === norm) return false;
+    if (pending) { pending.clear(); pending.el.pause(); pending = null; }
+    const prev = timing(fg().dataset.src || '');
+    const next = timing(norm);
+    const el = bg();
+    const p = {
+      el, data: false, seeked: false, failed: false, timer: 0, guard: 0, clear: null,
+      blend: prev.role === 'out' && next.name === 'idle'
+    };
+    pending = p;
+    pendingAt = Date.now();
+    el.dataset.src = norm;
+    arm(p);
+    el.src = norm;
+    el.load();
+    p.guard = setTimeout(() => {
+      if (p !== pending) return;
+      // Chromium 遇到不认的 H.264 profile 常常既不报错也不给首帧，readyState 一直是 0。
+      // 这种情况也按失败处理：保留旧画面，别把空视频切到前台变成黑屏。
+      if (p.failed || el.error || el.readyState < 2) {
+        p.failed = true;
+        abortClip(p, el.error || new Error('片段 4 秒没吐出第一帧（编码可能不被浏览器支持）'));
+        return;
+      }
+      p.data = true;
+      p.seeked = true;
+      settle(p);
+    }, READY_GUARD_MS);
+    return true;
+  }
+
+  const adapter = {
+    // 页面切到后台、被别的窗口盖住、显示器休眠时，Chromium 可能把 <video> 掐停：
+    // currentTime 不再前进。引擎正是靠「时间到了没有」推进动作链的，于是她会永远
+    // 卡在画画那一段 —— 收笔了也不回床，处境一直写「在画板」。
+    // 这里记住 currentTime 上一次变化的时刻，停超过 STALL_MS 就用挂钟补上；
+    // 视频正常播时漂移恒为 0，一帧都不影响。
+    getTime: () => {
+      const v = fg();
+      const t = v.currentTime || 0;
+      const now = Date.now();
+      if (Math.abs(t - lastT) > 1e-4) { lastT = t; lastTAt = now; drift = 0; }
+      else if (now - lastTAt > STALL_MS) drift = (now - lastTAt - STALL_MS) / 1000;
+      const dur = v.duration;
+      const at = t + drift;
+      return Number.isFinite(dur) && dur > 0 ? Math.min(at, dur) : at;
+    },
+    seek: (t) => {
+      const v = fg();
+      // 已经在目标位置就什么都不做。新片段 load 完 currentTime 本来就是 0，引擎那句 seek(0)
+      // 以前会触发一次「盖冻帧 → 等 seeked → 揭开」，等于每次进入新动作都白闪一下。
+      // 已经在 t 附近就跳过：不 seek 就不会盖，画面从淡入直接接上。
+      if (!v.seeking && v.readyState >= 2 && Math.abs((v.currentTime || 0) - t) < 0.03) return;
+      freezeAcrossSeek(v, () => {
+        const dur = v.duration;
+        if (Number.isFinite(dur) && dur > 0) v.currentTime = Math.max(0, Math.min(t, dur - 0.02));
+        else v.currentTime = t;
+      });
+    },
+    play: () => fg().play().catch(() => {}),
+    pause: () => fg().pause(),
+    // 页面在后台被盖住 / 窗口被最小化时，Chromium 偶尔会让一次 seek 永远不回来，
+    // video.seeking 一直是 true。引擎每帧都在这儿 return，动作链整条冻住 ——
+    // 用户看到的就是「她站在窗边不回床」「过场停在末帧」。6 秒还不回来就当它没在 seek。
+    isSeeking: () => {
+      const v = fg();
+      if (!v.seeking) { seekSince = 0; return false; }
+      if (!seekSince) seekSince = Date.now();
+      if (Date.now() - seekSince > 6000) { seekSince = 0; return false; }
+      return true;
+    },
+    setSrc,
+    // 换源等首帧时 duration 报 0（引擎据此暂停推进）。但如果这次换源永远不 settle
+    // （后台被掐停 / 事件丢了），0 会把整条动作链锁死 —— 6 秒后就不认这个 pending 了。
+    duration: () => {
+      const stuck = pending && Date.now() - pendingAt > 6000;
+      if (pending && !stuck) return 0;
+      return Number.isFinite(fg().duration) ? fg().duration : 0;
+    },
+    _awaitReady: null
+  };
+
+  return { adapter, current: () => fg(), switching: () => Boolean(pending) };
+}
+// <<< stage-core
+
+const clipBySrc = new Map();
+const normSrc = (s) => { try { return encodeURI(String(s)); } catch { return String(s); } };
+const timingFor = (src) => clipBySrc.get(src) || {};
+
+const freezeCanvas = $('freeze');
+const deck = createStage({
+  videos: [$('va'), $('vb')],
+  canvas: freezeCanvas,
+  ctx: freezeCanvas.getContext('2d'),
+  timingFor,
+  onClipError: (src, reason) => {
+    let name = String(src || '');
+    try { name = decodeURIComponent(name).split('/').pop() || name; } catch {}
+    const why = reason?.message || String(reason || '未知原因');
+    const box = $('error');
+    box.style.whiteSpace = 'pre-line';
+    box.textContent = `这一段没能加载「${name}」（${why}）；已自动重试，画面保留上一帧。\n`
+      + '下一条动作会照常尝试切换；如果一直停着，按 Ctrl+F5 刷新页面即可。';
+    console.error('[舞台] 片段加载失败', src, reason);
+  },
+  onClipOk: () => {
+    const box = $('error');
+    if (box) box.textContent = '';          // 切换成功后把过期错误清掉，别一直吓人
+  }
+});
+const adapter = deck.adapter;
+
+// >>> backdrop
+// 空房间底片（2026-11-19）：`model.room.background` 指一段无人物、首尾对齐的循环。
+// 它不参与演出——不进 clipBySrc、不进引擎、不占双缓冲——只做一件事：
+// 让「换段的空隙 / 首帧还没解码出来 / 冻结帧揭开」这几处不再露纯黑底。
+// 失败一律静默降级（回到 #stage 的底色），绝不因此挡住演出。
+function startBackdrop(model) {
+  const conf = model?.room?.background;
+  const el = $('bgroom');
+  const blur = $('bgblur');
+  if (!el) return null;
+  if (!conf || conf.enabled === false || !conf.src) {
+    el.removeAttribute('src');
+    if (blur) blur.removeAttribute('src');
+    return null;
+  }
+  // 2026-11-21：底片和角色片段一律 contain（同框），不再用 cover 去放大裁切。
+  // 窗口不是 16:9 时多出来的黑边交给 bgblur 那层放大模糊的延展去填 —— 见 CSS 注释。
+  el.style.objectFit = 'contain';
+  el.src = normSrc(conf.src);
+  el.loop = conf.loop !== false;
+  if (blur) {
+    blur.style.objectFit = 'cover';
+    blur.src = el.src;
+    blur.loop = conf.loop !== false;
+    blur.play().catch(() => {});
+  }
+  const show = () => {
+    // 只在真的解出帧之后才亮：没解出来就亮，等于把纯黑换成纯黑。
+    if (el.readyState >= 2) el.classList.add('on');
+    if (blur && blur.readyState >= 2) blur.classList.add('on');
+  };
+  el.addEventListener('loadeddata', show);
+  el.addEventListener('playing', show);
+  if (blur) {
+    blur.addEventListener('loadeddata', show);
+    blur.addEventListener('playing', show);
+  }
+  // 自动播放被策略挡住时（理论上 muted 不会），等第一次交互再补一次：宁晚不黑。
+  const kick = () => {
+    el.play().catch(() => {});
+    if (blur) blur.play().catch(() => {});
+  };
+  kick();
+  document.addEventListener('pointerdown', kick, { once: true });
+  // 页面从后台回来时顺手确认一下它还在转（浏览器可能把它一起停了）。
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    if (el.paused) kick();
+    if (blur && blur.paused) kick();
+  });
+  return el;
+}
+
+// >>> v0.33 play-watchdog
+// 背景：2026-11-16 那一轮，页面能切段、能报状态、时间还在走（引擎靠挂钟补时），
+// 但 <video> 的 currentTime 一动不动 —— 用户看到的永远是「躺在床上的第一帧」。
+// 以前这故障是「静默」的：play() 的 reject 被 .catch(() => {}) 吞掉，解码停滞也没有
+// error 事件，所以红框永远不出现，只能靠人眼猜。
+// 这里做三件事，且都不碰演出内核：
+//   ① 每秒看一眼前台 video 的 currentTime，停滞就把它记下来；
+//   ② 连续停滞 3 秒 → 重新 play() 一次，失败把真实原因（NotAllowedError 等）打到红框；
+//   ③ 连续停滞 8 秒 → 带一个 ?wd= 换 URL 重载，最后手段，不换前台不变 front。
+// 正常播放时这段每秒只做一次减法，零副作用。
+// 2026-11-16 v0.34：这一版只动「什么时候允许重载」，不动演出内核。
+// 上一版有两个会让她「刚要走又闪回床上」的坑：
+//   ① watchLast 是全局的：换段之后新前台从 0 开始，减法立刻判成「在动」或「没在动」，
+//      全凭运气；判定错一次就会走到下面第 ③ 步，把正在切的新段重载回首帧。
+//   ② 换段途中（pending 还没 settle）就敢重载前台，等于在双缓冲手里抢方向盘。
+// 现在：按「前台元素 + 它的 src」记一份停滞计时，换段期间一律不动，只在真的稳住了
+// 还一动不动时才动手。判定所需的事实同时上报给服务端（/api/health 的 player），
+// 以后不用再让用户去读屏幕上的红框。
+const WATCH_MS = 1000;
+const WATCH_RETRY_AT = 3;
+const WATCH_RELOAD_AT = 8;
+let watchLast = -1;
+let watchStuck = 0;
+let watchReloaded = 0;
+let watchKey = '';
+let watchT = 0;
+function watchReport(text) {
+  const box = $('error');
+  if (box) { box.style.whiteSpace = 'pre-line'; box.textContent = text; }
+}
+function watchReset(key) {
+  watchKey = key;
+  watchLast = -1;
+  watchStuck = 0;
+  watchReloaded = 0;
+}
+setInterval(() => {
+  const v = deck.current();
+  if (!v || !v.dataset.src) return;
+  const key = `${v.id}|${v.dataset.src}`;
+  if (key !== watchKey) watchReset(key);          // 换段了：停滞计时重新起算
+  if (deck.switching()) { watchStuck = 0; return; } // 换段途中不抢方向盘
+  const t = v.currentTime || 0;
+  watchT = t;
+  const moving = Math.abs(t - watchLast) > 1e-4 && !v.paused && !v.seeking;
+  watchLast = t;
+  if (moving) {
+    if (watchStuck !== 0) { watchStuck = 0; watchReport(''); }
+    return;
+  }
+  watchStuck += 1;
+  const info = `paused=${v.paused} rs=${v.readyState} ns=${v.networkState}`
+    + (v.error ? ` err=${v.error.code}` : '');
+  if (watchStuck === WATCH_RETRY_AT) {
+    const p = v.play();
+    if (p && typeof p.catch === 'function') {
+      p.catch((error) => {
+        watchReport(`视频没能自动播放（${error?.name || error}）；已停在 ${t.toFixed(1)}s。\n${info}`);
+      });
+    }
+  }
+  if (watchStuck >= WATCH_RELOAD_AT) {
+    const base = v.dataset.src;
+    if (watchReloaded < 3) {
+      watchReloaded += 1;
+      watchStuck = 0;
+      watchReport(`画面停住了，正在第 ${watchReloaded} 次自动重载这一段…\n${info}`);
+      try {
+        v.src = base + (base.includes('?') ? '&' : '?') + 'wd=' + Date.now();
+        v.load();
+        const again = v.play();
+        if (again && typeof again.catch === 'function') again.catch(() => {});
+      } catch { /* 重载失败就等下一轮 */ }
+    } else {
+      watchStuck = 0;
+      watchReport(`画面一直没动，自动重载也没用。把下面这行发我：\n${info} t=${t.toFixed(2)} src=${v.dataset.src}`);
+    }
+  }
+}, WATCH_MS);
+// <<< v0.33 play-watchdog
+
+for (const button of document.querySelectorAll('button[data-action]')) {
+  button.addEventListener('click', () => localEvent(button.dataset.action, button.dataset.via));
+}
+
+// P5 宿主契约：页面所有「人工操作」只走这一个网关。频道名就是老接口路径，
+// 服务端按白名单改道；换壁纸宿主 / 桌面外壳时，新控制台只认 /api/console，
+// 不必知道房间内部到底有几个开关接口。播放器自动上报的遥测不走这里。
+async function postConsole(channel, payload) {
+  const response = await fetch('/api/console', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ channel, payload })
+  });
+  if (!response.ok) throw new Error('控制台没响应');
+  return response.json();
+}
+
+async function setLink(patch) {
+  try {
+    await postConsole('/api/link', patch);
+    await pollLink();
+  } catch { note('链路接口没响应，检查 serve 是否还开着。'); }
+}
+
+$('toggle-link').addEventListener('click', () => setLink({ linked: !(lastLinked === true) }));
+for (const button of document.querySelectorAll('button[data-link]')) {
+  button.addEventListener('click', () => {
+    const which = button.dataset.link;
+    if (which === 'auto') setLink({ mode: 'auto', forceSleep: false, forceWake: false });
+    else if (which === 'manual') setLink({ mode: 'manual', linked: true });
+    else if (which === 'forceSleep') setLink({ forceSleep: true });
+    else if (which === 'forceWake') setLink({ forceWake: true });
+  });
+}
+
+function sendInput() {
+  const value = $('cmd').value.trim();
+  if (!value) return;
+  $('cmd').value = '';
+  dispatch(value);
+}
+$('cmd').addEventListener('keydown', event => { if (event.key === 'Enter') sendInput(); });
+$('send').addEventListener('click', sendInput);
+
+// UI 开关：沉浸（只留画面）/ 收起控制台（只留状态条）。两个都不影响演出内核。
+function toggleImmersive() {
+  const on = document.body.classList.toggle('immersive');
+  $('immersive-label').textContent = on ? '退出沉浸' : '沉浸模式';
+}
+$('btn-immersive').addEventListener('click', toggleImmersive);
+// 观测窗口（处境）：默认不在场 —— 那 322px 一直在挤画面。按 M / 点顶栏才叫出来。
+function toggleMind(force) {
+  const on = typeof force === 'boolean'
+    ? document.body.classList.toggle('mind-on', force)
+    : document.body.classList.toggle('mind-on');
+  $('mind-label').textContent = on ? '收起处境' : '处境';
+  return on;
+}
+$('btn-mind').addEventListener('click', () => toggleMind());
+$('btn-collapse').addEventListener('click', () => {
+  const compact = $('hud').classList.toggle('compact');
+  $('btn-collapse').textContent = compact ? '展开控制台' : '收起控制台';
+});
+document.addEventListener('keydown', event => {
+  if (event.target === $('cmd')) return;
+  const key = (event.key || '').toLowerCase();
+  if (key === 'h') toggleImmersive();
+  if (key === 'm') toggleMind();
+});
+
+function paintLink(s) {
+  const el = $('presence');
+  el.textContent = s.linked ? '意识已连接' : '意识断开 · 她在睡觉';
+  el.className = s.linked ? 'on' : 'off';
+  $('toggle-link').textContent = s.linked ? '断开意识（让她睡）' : '重新连上（叫醒她）';
+  for (const key of ['bridge', 'qq', 'dsh']) {
+    $('seg-' + key).className = 'seg ' +
+      (s.mode === 'manual' ? 'observe' : (s.segments[key] ? 'ok' : 'bad'));
+  }
+  const observed = s.mode === 'manual' ? ' · 三段为观察值，不参与判定' : '';
+  const err = s.error && s.mode === 'auto' ? ` · ${s.error}` : '';
+  $('linkreason').textContent = s.reason + observed + err;
+}
+
+// 页面只读 /api/link 的结论，不自己判链路、不自己写演出状态（以后换壁纸宿主时不用改内核）。
+async function pollLink() {
+  try {
+    const response = await fetch('/api/link', { cache: 'no-store' });
+    const s = await response.json();
+    paintLink(s);
+    if (!engine) return;
+    if (lastLinked === null) {
+      lastLinked = s.linked;
+      engine.setLinkState(s.linked, '开场与服务端同步');
+    } else if (s.linked !== lastLinked) {
+      lastLinked = s.linked;
+      engine.handleEvent({ type: 'link', linked: s.linked, reason: s.reason });
+    }
+  } catch {
+    $('presence').textContent = '链路接口离线';
+    $('presence').className = 'off';
+  }
+}
+
+// harness 从外面下结构化意图。不轮询 /api/presence：那里的 state 是第一版的词表判定，
+// 正是第二版要换掉的东西。
+async function pollCommands() {
+  try {
+    const response = await fetch(`/api/commands?since=${lastCmdId}`, { cache: 'no-store' });
+    if (!response.ok) return;
+    const data = await response.json();
+    if (!cmdStarted) {
+      for (const item of data.items || []) lastCmdId = Math.max(lastCmdId, Number(item.id) || 0);
+      cmdStarted = true;
+      return;
+    }
+    for (const item of data.items || []) {
+      lastCmdId = Math.max(lastCmdId, Number(item.id) || 0);
+      dispatch(item.text ?? item);
+    }
+  } catch { /* serve 没开这个口子就算了 */ }
+}
+
+// 长连接：命令一入队就推到这儿，不用等下一拍轮询。
+// 为什么必须有：页面被切到后台（或被他别的窗口盖住）时，浏览器会把 300ms 的轮询
+// 压到一分钟一次 —— 她想去画板，命令在服务端干等；他连发三条消息，动作追不上话。
+// 长连接不受定时器节流影响。断了浏览器自己重连，重连后按游标补拉，不重放老命令。
+let stream = null;
+let sseRetry = 0;
+let sseTimer = null;
+let lastSseAt = Date.now();
+let sseWarned = false;
+const SSE_STALE_MS = 60_000;   // 服务端 20 秒一个 heartbeat，连丢 3 个才算真断
+
+function markSseAlive() {
+  lastSseAt = Date.now();
+  sseRetry = 0;
+  if (sseWarned) { sseWarned = false; note('和房间的长连接回来了'); }
+}
+function closeStream() {
+  if (sseTimer) { clearTimeout(sseTimer); sseTimer = null; }
+  if (stream) { try { stream.close(); } catch {} stream = null; }
+}
+function scheduleReconnect() {
+  if (sseTimer) return;
+  const wait = Math.min(15000, 1000 * (2 ** sseRetry++));
+  sseTimer = setTimeout(() => { sseTimer = null; openStream(); }, wait);
+}
+function reconnectStream(reason) {
+  // 只在状态翻转时提示一次，别每分钟吵他一句。
+  if (!sseWarned) {
+    sseWarned = true;
+    note(`和房间的长连接断了（${reason}），正在重连…这期间命令走轮询兜底`);
+  }
+  closeStream();
+  scheduleReconnect();
+}
+/** 她出门了没有 —— 是就把舞台压暗，只留门缝那道光。 */
+function setGone(on) {
+  document.body.classList.toggle('gone', !!on);
+}
+
+// 出门 / 回来的那一段过场（素材由用户补，没补就干脆利落地硬切）。
+// 为什么一定要有超时兜底：engine 每帧看的是 video.duration()，素材缺文件 / 坏了
+// 就是 0，她会永远卡在这段过渡里 —— 动作不结束、话也不说，看起来像「人没了」。
+// 宁可少一段过场，也不能把小屋锁死。
+let carrierTimer = 0;
+let carrierRetry = 0;
+function playCarrierClip(name, after) {
+  const clip = model?.clips?.[name];
+  const done = () => {
+    clearTimeout(carrierTimer);
+    clearTimeout(carrierRetry);
+    carrierTimer = 0;
+    carrierRetry = 0;
+    after();
+  };
+  if (!clip) { done(); return false; }
+  // engine 正忙着别的过渡链（入睡 / 睡醒 / 走去别处）时，别硬压一条上去：
+  // 两条链抢同一个 sequence，片尾回调会串台。等它跑完再放（最多等 4 秒），
+  // 还忙就直接切 —— 房间可以少一段过场，但不能停在半路。
+  const at = Array.isArray(clip.at) ? clip.at : [];
+  const durMs = Math.max(0, (Number(at[1]) || 0) - (Number(at[0]) || 0)) * 1000;
+  const start = (attempt) => {
+    if (!engine) { done(); return; }
+    if (engine.busy) {
+      if (attempt >= 13) { done(); return; }
+      clearTimeout(carrierRetry);
+      carrierRetry = setTimeout(() => start(attempt + 1), 300);
+      return;
+    }
+    engine.startSequence([name], done);
+    clearTimeout(carrierTimer);
+    // 为什么一定要有超时兜底：engine 每帧看的是 video.duration()，素材缺文件 / 坏了
+    // 就是 0，她会永远卡在这段过渡里 —— 动作不结束、话也不说，看起来像「人没了」。
+    carrierTimer = setTimeout(() => {
+      if (engine.busy) engine.abortSequence();
+      else done();
+    }, Math.max(1500, durMs + 3000));
+  };
+  start(0);
+  return true;
+}
+
+/** 按服务端给的载体画房间：出门 -> 先走回床边，再走出去压暗；回来 -> 先亮再走进来。 */
+// 正在朝哪个方向变。同步轮询 5 秒一次，过场本身要 5~10 秒 —— 没有这个标记，
+// 第二次轮询会把走到一半的 leave 掐掉重来（看起来就是她反复走、永远出不了门）。
+let carrierTarget = null;
+// 过场正在播的那个方向。只有「这一个方向」正在播时才压重复触发，播完必须清掉 ——
+// 把它和 carrierTarget 混成一个变量，就会出下面这种永久卡死：
+// 2026-11-19 用户报的「回屋了但房间一直暗着」（实测 38 秒没恢复）。当时出门过场还在
+// 半路，服务端已经变回 room；那次 applyCarrier('room') 只把目标改成了 room 就返回，
+// 走了一半的 leave 回调随后照样 setGone(true)。于是画面是暗的、目标却是 room，
+// 之后每一次同步都在第一行 return，谁也没机会把灯打开。
+let carrierInflight = null;
+let carrierInflightAt = 0;
+// 过场标记最长能挂多久：playCarrierClip 内部有 durMs+3s 的超时兜底，20 秒足够宽松。
+const CARRIER_INFLIGHT_TTL = 20_000;
+function applyCarrier(at, settle) {
+  const isOut = at === 'desk';
+  const isGone = document.body.classList.contains('gone');
+  // 这个方向的过场正在播：让它播完，别掐了重来
+  if (carrierInflight === at) return;
+  // 页面刚打开，目标还是空的：画面既然已经和服务端一致，就只把目标记下来，
+  // **不要**补一段过场。刷新不是她走了一段路 —— 硬放 come_back 会让她在床上
+  // 滑一下（restoreRoom 已经把她摆回原位了），出门同理。
+  if (carrierTarget === null && isOut === isGone) { carrierTarget = at; return; }
+  // 目标一致、画面也确实已经落到位：稳态下每次同步都走这条，什么都不用做。
+  // 注意后半句不能省 —— 少了它就是上面那个「灯永远关着」。
+  if (carrierTarget === at && isOut === isGone) return;
+  carrierTarget = at;
+  if (isOut) {
+    carrierInflight = 'desk';
+    carrierInflightAt = Date.now();
+    const leave = () => playCarrierClip('leave', () => {
+      if (carrierInflight === 'desk') carrierInflight = null;
+      // 这段过场里她又被叫回来了（服务端抢在前面改了载体）：别再压暗，
+      // 让下一次同步按新目标重新落位。
+      if (carrierTarget !== 'desk') return;
+      setGone(true);
+      // 过场是一次性片段：播完必须停表。以前引擎把 leave 当成当前片一轮轮重播，
+      // 黑屏里 loops 滚到 3000+，回屋时状态也就说不清了。
+      engine?.park?.();
+    });
+    if (!engine) { carrierInflight = null; setGone(true); return; }
+    // 她刚才在窗边 / 书桌 / 画板时，**不能**硬切回床上再出门 ——
+    // 那一下房间还亮着，看起来就是「闪现」。先照原路走回床边，再走出门。
+    if (engine.busy) engine.abortSequence();
+    if (!engine.parked && engine.state && engine.state !== 'idle') {
+      const walked = engine.goTo('idle', null, leave);
+      if (!walked) { engine.setState('idle'); leave(); }
+      return;
+    }
+    leave();
+    return;
+  }
+  // 回来：先把灯打亮，她才有地方走回来。
+  // 服务端 settle 说这次回来是「接着发呆」还是「直接躺下睡」——
+  // 两段素材的落点不一样（坐着 / 侧躺），收尾也必须落到对应状态，
+  // 否则躺着睡的那段一播完又跳回发呆循环，人会在床上弹一下。
+  const sleepBack = settle === 'sleep' && Boolean(model?.clips?.come_back_sleep);
+  carrierInflight = 'room';
+  carrierInflightAt = Date.now();
+  setGone(false);
+  playCarrierClip(sleepBack ? 'come_back_sleep' : 'come_back', () => {
+    if (carrierInflight === 'room') carrierInflight = null;
+    // 这段过场里她又出门了：别把她按回床上，交给下一次同步。
+    if (carrierTarget !== 'room') return;
+    if (!engine || engine.busy) return;
+    // 回屋必须落位，哪怕意识链路断着 —— 以前这里 `if (!engine.linked) return`，
+    // 断链时她走回来了却停在过场末帧（遥测 clip=come_back、state=idle），
+    // 看起来就是「人回来了但不动」。断链时她本来就该躺下睡。
+    engine.setState(!engine.linked || sleepBack ? 'sleep' : 'idle');
+  });
+}
+/** 页面刚打开 / 断线重连后，把「她在不在房间」从服务端找回一次。 */
+function syncCarrier() {
+  // 过场标记卡死兜底：正常最迟 durMs+3s 就会被回调清掉，超过 TTL 还挂着说明
+  // 那次回调根本没跑到（素材坏、引擎被别的链占住）。不清掉的话，这个方向
+  // 之后永远不会再被纠正 —— 房间就停在这一侧了。
+  if (carrierInflight && Date.now() - carrierInflightAt > CARRIER_INFLIGHT_TTL) {
+    carrierInflight = null;
+  }
+  fetch('/api/carrier').then((r) => r.json())
+    .then((d) => {
+      lastCarrierAt = Date.now();
+      applyCarrier(d?.at || 'room', d?.settle || 'idle');
+    })
+    .catch(() => {});
+}
+
+/**
+ * 刷新页面：从服务端把「她刚才在哪儿」找回来，别从床上重开。
+ *
+ * 2026-11-19 用户报的：刷新以后无论她在干什么都会重置到床上，接着「跟不上脚步」，
+ * 再「突然闪现」——旧逻辑里页面一打开就 engine.start() 落 idle，而服务端还记着
+ * 她刚才在书桌 / 画板，照着那份派指令；两边说的不是同一个人。
+ *
+ * 这里只做「落到最后一个已知位置」，**不重播**任何过渡：
+ * 刷新不是她走了一段路，硬放走路链反而会让她从床上滑到书桌。
+ * 出门在外时第一帧就得是暗的（先压黑再取别的），免得先亮半秒。
+ */
+async function restoreRoom() {
+  try {
+    const d = await (await fetch('/api/room/resume', { cache: 'no-store' })).json();
+    if (!d || d.ok !== true) return null;
+    if (d.at === 'desk') {
+      setGone(true);              // 页面上不该有一帧亮着的空房间
+      return { at: 'desk', state: d.state };
+    }
+    // 只认新的那一份：隔了很久才打开页面，照搬旧位置反而更假。
+    if (d.fresh && d.state && model.states?.[d.state] && d.state !== 'sleep') {
+      engine.setState(d.state);
+      return { at: 'room', state: d.state, ageMs: d.ageMs };
+    }
+    return { at: 'room', state: null };
+  } catch { return null; }
+}
+/**
+ * 聊天内容不在这页显示（2026-11-19 定案）。
+ *
+ * 他发的话走桌宠头顶那个气泡 —— 和她的碎碎念同一个框，只有他说的那句，
+ * 她自己的回复不进去。房间这边只管演身体：以前左下角那个框挡画面，撤掉了。
+ * 想核对原话用 GET /api/chat，只读接口留着做诊断。
+ */
+function openStream() {
+  if (!window.EventSource || stream) return;
+  try {
+    stream = new EventSource(`/api/room/stream?clientId=${encodeURIComponent(pageId || 'page')}`);
+    lastSseAt = Date.now();
+    // 2026-11-15 22:40 改：每个 SSE 事件顺手推一帧演出。
+    // 网络事件在后台照样能到，rAF 却会被整个停掉、setInterval 压到一分钟一次；
+    // 走路那段动画链一层层靠 engine.update() 推进，光靠定时器她就会永远停在
+    // 「正往那边走，还没到」。有了这一下，被别的窗口盖住时身体也能一段段走完。
+    // 只推一帧，不催帧、不跳段：时钟仍由 adapter.getTime() 的挂钟补时说了算。
+    stream.addEventListener('hello', () => { markSseAlive(); pollCommands(); reportTelemetry(); syncCarrier(); step(); });
+    // 心跳是网络事件，不像 setInterval 会被后台节流压到一分钟一次。
+    // 顺手带一次遥测和取命令：页面被别的窗口盖住时，这两下能把「她没在报位置」
+    // 和「命令在队列里干等」一起挡住，不用等回到前台才补。
+    stream.addEventListener('heartbeat', () => { markSseAlive(); reportTelemetry(); pollCommands(); step(); });
+    stream.addEventListener('room', (evt) => {
+      markSseAlive();
+      step();
+      // 服务端合成的权威处境：只存下来给调试 / 新宿主消费，页面不回写、不拿它驱动播放。
+      try { if (window.__she) window.__she.serverRoom = JSON.parse(evt.data); } catch {}
+    });
+    stream.addEventListener('commands', (evt) => {
+      markSseAlive();
+      let data = null;
+      try { data = JSON.parse(evt.data); } catch { return; }
+      for (const item of data?.items || []) {
+        const id = Number(item.id) || 0;
+        if (id <= lastCmdId) continue;        // 和轮询重复的那条只演一次
+        lastCmdId = id;
+        dispatch(item.text ?? item);
+      }
+      step();
+    });
+    // 服务端改了引擎/播放器之后，不用再叫他手动 Ctrl+F5：
+    // POST /api/reload-page 从这边推一次，页面自己重载（clientId 存在 localStorage，不丢）。
+    stream.addEventListener('reload', () => { try { location.reload(); } catch {} });
+    // 载体切换：意识挪到桌面那只身上时房间暗下去，回来时亮起来。
+    // 状态只在服务端，页面只管照着画 —— 刷新页面后靠下面 hello 里那一次 GET 找回。
+    stream.addEventListener('carrier', (evt) => {
+      markSseAlive();
+      let d = null;
+      try { d = JSON.parse(evt.data); } catch {}
+      applyCarrier(d?.at || 'room', d?.settle || 'idle');
+      step();
+    });
+    // 聊天内容不在这页显示（走桌宠气泡），这个事件只用来保持长连接存活计数。
+    stream.addEventListener('chat', () => { markSseAlive(); });
+    stream.onopen = () => { markSseAlive(); pollCommands(); reportTelemetry(); step(); };
+    // 2026-11-15 22:10 改：EventSource 自己会重连，别在这里主动 close。
+    // 旧版一报 error 就 close + 退避 setTimeout，页面在后台时那个 setTimeout 也会被
+    // 节流到一分钟，长连接反而更久接不回来，命令只能靠同样被节流的轮询。
+    stream.onerror = () => {
+      if (!sseWarned) {
+        sseWarned = true;
+        note('和房间的长连接断了，浏览器会自己重连…这期间命令走轮询兜底');
+      }
+    };
+  } catch { reconnectStream('长连接建不起来'); }
+}
+// 心跳超时兜底：代理把连接悄悄掐了却不报 error 时，页面自己发现并重连。
+// 后台也要查（只读一个时间戳，不做动画）：否则页面被盖住时断了永远没人发现。
+setInterval(() => {
+  if (!stream) return;
+  if (Date.now() - lastSseAt > SSE_STALE_MS) reconnectStream('太久没收到心跳');
+}, 10000);
+
+// ── 后台保活 ────────────────────────────────────────────────────────────
+// Chromium 会把「没有声音、又在后台」的标签页的 rAF 停掉、定时器压到一分钟一次。
+// 她的走路动画链一段段靠 engine.update() 推进，于是被别的窗口盖住时就会卡在半路。
+// 正在播放音频的标签页不参与这套节流：挂一个几乎无声的振荡器（gain 0.00001），
+// 听不见、也不占资源，只是让浏览器把这一页当成「还在活动」。
+// 浏览器要求用户至少交互过一次才放行 AudioContext，所以首次点击/按键后再补一次 resume。
+// 不支持的环境也不慌 —— 上面 SSE 事件推帧、前台补拍、挂钟补时三层都还在。
+let keepAliveCtx = null;
+function keepAlive() {
+  try {
+    if (!keepAliveCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      keepAliveCtx = new AC();
+      const osc = keepAliveCtx.createOscillator();
+      const gain = keepAliveCtx.createGain();
+      gain.gain.value = 0.00001;
+      osc.connect(gain);
+      gain.connect(keepAliveCtx.destination);
+      osc.start();
+    }
+    if (keepAliveCtx.state === 'suspended') keepAliveCtx.resume().catch(() => {});
+  } catch { /* 不支持就算了，还有 SSE 推帧和前台补拍兜底 */ }
+}
+for (const ev of ['pointerdown', 'keydown', 'touchstart']) {
+  window.addEventListener(ev, keepAlive, { passive: true });
+}
+keepAlive();
+
+// 多页面护栏：同一个标签页刷新沿用同一个 id，不同标签页 / 预览面板各自独立。
+// 服务端数出「有几个页面在报状态」，这里只负责把话说清楚，不替用户关页面。
+let pageId = '';try {
+  pageId = sessionStorage.getItem('she-room-page') || '';
+  if (!pageId) {
+    pageId = 'p-' + Math.random().toString(36).slice(2) + '-' + Date.now().toString(36);
+    sessionStorage.setItem('she-room-page', pageId);
+  }
+} catch { pageId = 'p-nostorage'; }
+const TIP_DEFAULT = $('tip').textContent;
+let pageCountNow = 1;
+let offlineSince = 0;
+// 三种提示共用一个位置，按优先级来：服务没连上 > 多页面 > 默认。
+// 2026-11-15：服务被会话回收掉过两次，页面却一声不吭地继续播 idle，
+// 他只能从她嘴里听到「动不了」。现在断了就把该点哪个脚本写在页面上。
+function paintTip() {
+  const el = $('tip');
+  if (offlineSince) {
+    el.textContent = '房间服务没连上：双击下载下来的那个文件夹里的「2 打开她的房间.bat」重开，那个最小化的服务窗口别关。';
+    el.style.color = '#ffb4a2';
+  } else if (pageCountNow > 1) {
+    el.textContent = `注意：检测到 ${pageCountNow} 个页面同时在演，房间状态会互相覆盖 —— 请只保留一个（关掉其它标签页 / 预览面板）`;
+    el.style.color = '#ffb4a2';
+  } else {
+    el.textContent = TIP_DEFAULT;
+    el.style.color = '';
+  }
+}
+function paintMultiPage(count) { pageCountNow = Number(count) || 1; paintTip(); }
+function paintConnection(ok) {
+  const was = Boolean(offlineSince);
+  offlineSince = ok ? 0 : (offlineSince || Date.now());
+  if (was !== Boolean(offlineSince)) paintTip();
+}
+
+// P5：页面只上报「播放器才知道」的几件事实（身体在哪个状态、正往哪走、手上挂着
+// 哪个任务、屏幕那句字幕、两个计时）。权威处境由服务端从 model-v9.json 合成，再顺着
+// /api/room/stream 的 room 事件推回来。页面不再写状态 —— 换壁纸宿主不用改内核。
+async function reportTelemetry() {
+  if (!room) return;
+  try {
+    const snap = room.snapshot();
+    const v = deck.current();
+    const d = engine ? engine.diagnostics() : {};
+    const response = await fetch('/api/room/telemetry', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        clientId: pageId,
+        state: snap.state,
+        goingTo: snap.goingTo,
+        task: snap.task,
+        awareness: snap.awareness,
+        sinceMs: snap.sinceMs,
+        quietMs: snap.quietMs,
+        // 播放器这一层的事实：服务端只存不算，出问题时直接看 /api/health 的 player。
+        // 以前这些只能打在屏幕红框里，用户得先看见再抄给你，一轮排查就断了。
+        diag: {
+          t: v ? Number((v.currentTime || 0).toFixed(2)) : null,
+          paused: v ? Boolean(v.paused) : null,
+          seeking: v ? Boolean(v.seeking) : null,
+          sw: deck && typeof deck.switching === 'function' ? Boolean(deck.switching()) : null,
+          rs: v ? v.readyState : null,
+          ns: v ? v.networkState : null,
+          err: v && v.error ? v.error.code : null,
+          src: v ? v.dataset.src || null : null,
+          clip: d.clip ?? null,
+          busy: Boolean(d.busy),
+          pending: d.pendingAction ?? null,
+          pendingPhone: Boolean(d.pendingPhone),
+          // 排查「窗边收到消息 → 走回床边 → 却不拿手机」：这两格能直接看出卡在哪一步。
+          phoneAfter: Boolean(d.phoneAfterArrival),
+          state: d.state ?? null,
+          moveTo: d.moveTarget ?? null,
+          loops: d.loops ?? null,
+          parked: Boolean(d.parked),
+          softSkip: d.softIdleSkippedAt ?? null,
+          stuck: watchStuck,
+          reloads: watchReloaded,
+          // 房间是不是压黑着（她出门了）。刷新后这一格能直接看出「有没有先亮半秒」。
+          gone: document.body.classList.contains('gone'),
+          // 空房间底片（只做黑屏兜底）。它一直在播、被前台盖住，用户在画面上看不见它，
+          // 所以「到底有没有垫上」只能靠这一格：on=已亮起、rs=解码到哪一步、t=播到第几秒。
+          // 缺了这段素材时这里是 null —— 一眼就能分出「没配」和「配了但播不动」。
+          bg: (() => {
+            const b = $('bgroom');
+            if (!b || !b.currentSrc) return null;
+            return {
+              on: b.classList.contains('on'),
+              rs: b.readyState,
+              t: Number((b.currentTime || 0).toFixed(2)),
+              paused: b.paused,
+              err: b.error ? b.error.code : null
+            };
+          })(),
+          box: ($('error') && $('error').textContent || '').slice(0, 180)
+        }
+      })
+    });
+    if (!response.ok) { paintConnection(false); return; }
+    const data = await response.json();
+    paintConnection(true);
+    paintMultiPage(Number(data.pageCount) || (data.multiPage ? 2 : 1));
+  } catch { paintConnection(false); /* serve 没开：页面上写明怎么重开 */ }
+}
+
+// 处境面板：把注入文本按【标签】拆成一行行展示，原文逐字保留在 data-raw 里，
+// 页面所见即意识所得 —— 不替她说话、不另写一份措辞。
+function renderMind(text, placeholder) {
+  const box = $('mind-text');
+  box.dataset.raw = text || '';
+  box.replaceChildren();
+  if (!text) {
+    const empty = document.createElement('div');
+    empty.className = 'mind-empty';
+    empty.textContent = placeholder || '（页面还没上报房间状态）';
+    box.appendChild(empty);
+    return;
+  }
+  for (const raw of text.split('\n')) {
+    const row = document.createElement('div');
+    row.className = 'mind-line';
+    const matched = /^【([^】]+)】(.*)$/.exec(raw);
+    if (matched) {
+      const tag = document.createElement('span');
+      tag.className = 'mind-tag';
+      tag.textContent = '【' + matched[1] + '】';   // 与注入文本逐字一致，只是换成芯片排版
+      const value = document.createElement('span');
+      value.className = 'mind-val';
+      value.textContent = matched[2];
+      row.append(tag, value);
+    } else {
+      row.classList.add('plain');
+      row.textContent = raw;
+    }
+    box.appendChild(row);
+  }
+}
+
+let mindEnabled = true;
+async function pollAwareness() {
+  try {
+    const response = await fetch('/api/awareness', { cache: 'no-store' });
+    const d = await response.json();
+    mindEnabled = d.enabled;
+    renderMind(d.enabled ? d.text : '',
+      d.hasRoom ? '（注入已关：她只读得到第一版的房间行）' : '（页面还没上报房间状态）');
+    $('mind-state').textContent = !d.enabled ? '注入已关'
+      : (!d.linked ? '她睡着了' : `注入开 · ${d.energy?.feeling || ''}`);
+    $('mind-gate').textContent = d.enabled ? '关掉注入' : '打开注入';
+  } catch {
+    renderMind('', '（处境接口离线：确认 8790 服务在跑）');
+    $('mind-state').textContent = '离线';
+  }
+}
+$('mind-gate').addEventListener('click', async () => {
+  try {
+    await postConsole('/api/awareness', { enabled: !mindEnabled });
+    await pollAwareness();
+  } catch { note('处境开关没响应'); }
+});
+$('mind-fold').addEventListener('click', () => {
+  const el = $('mind');
+  el.classList.toggle('folded');
+  $('mind-fold').textContent = el.classList.contains('folded') ? '展开' : '收起';
+});
+
+// P3 末端功能：五个能力各自独立开关，状态从服务端读，页面不自己编。
+const TERM_LABELS = {
+  weather: '真实天气', douyin: '刷抖音感知', reading: '小说投喂',
+  drawing: '出画', memory: '回流 QQ 记忆'
+};
+async function pollTerminal() {
+  try {
+    const d = await (await fetch('/api/terminal', { cache: 'no-store' })).json();
+    const e = d.enabled || {};
+    document.querySelectorAll('[data-term]').forEach(b => {
+      const on = e[b.dataset.term] === true;
+      b.classList.toggle('on', on);
+      b.textContent = (on ? '✓ ' : '') + (TERM_LABELS[b.dataset.term] || b.dataset.term);
+    });
+    // 书架下拉只列服务端真实报上来的书名，页面不自己找文件。
+    const r = d.reading || {};
+    const titles = Array.isArray(r.titles) ? r.titles : [];
+    const sel = $('book-pick');
+    const sig = titles.map((t) => t.name).join('|');
+    if (sel.dataset.sig !== sig) {
+      sel.replaceChildren();
+      for (const t of titles) sel.add(new Option(t.title || t.name, t.name));
+      sel.dataset.sig = sig;
+      sel.disabled = titles.length === 0;
+      $('book-switch').disabled = titles.length === 0;
+    }
+    if (r.progress && r.progress.book) sel.value = r.progress.book;
+    const bits = [];
+    if (d.weather) bits.push('窗外 ' + d.weather);
+    if (r.title) bits.push(`在读《${r.title}》${r.progress ? r.progress.percent : 0}%`);
+    else if (d.book) bits.push(`${d.book.name} ${d.book.cursor}/${d.book.total}`);
+    if (d.lastDouyin) bits.push(d.lastDouyin.slice(0, 28));
+    $('terminal-status').textContent = bits.length ? bits.join(' · ') : '（等她做点什么）';
+  } catch { $('terminal-status').textContent = '（末端接口离线）'; }
+}
+document.querySelectorAll('[data-term]').forEach(b => {
+  b.addEventListener('click', async () => {
+    const key = b.dataset.term;
+    const on = !b.classList.contains('on');
+    try {
+      await postConsole('/api/terminal', { [key]: on });
+      note(`${TERM_LABELS[key]}：${on ? '开' : '关'}`);
+      await pollTerminal();
+    } catch { note('末端开关没响应'); }
+  });
+});
+
+// 书架导入：.txt/.md 直接读文本；.epub 传 base64，由服务端解成纯文本再落 books/。
+// 走接口而不是让用户去翻目录 —— 放书这件事以前得手动找 she\books\，容易放错地方。
+$('book-import').addEventListener('click', () => $('book-file').click());
+$('book-file').addEventListener('change', async () => {
+  const file = $('book-file').files && $('book-file').files[0];
+  if (!file) return;
+  note(`正在导入《${file.name}》…`);
+  try {
+    let payload;
+    if (/\.epub$/i.test(file.name)) {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) {
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      }
+      payload = { name: file.name, base64: btoa(bin) };
+    } else {
+      payload = { name: file.name, text: await file.text() };
+    }
+    const r = await postConsole('/api/reading/import', payload);
+    note(r.ok
+      ? `《${r.name}》放上书架了（${r.chars} 字${r.convertedFrom === 'epub' ? '，由 epub 转出' : ''}）`
+      : `导入失败：${r.error || '未知原因'}`);
+    await pollTerminal();
+  } catch { note('导入失败：书架接口没响应'); }
+  $('book-file').value = '';
+});
+
+// 今天换一本：POST /api/reading {book} —— 服务端只认架上真有的文件名，进度从头开始。
+$('book-switch').addEventListener('click', async () => {
+  const pick = $('book-pick').value;
+  if (!pick) return;
+  try {
+    const r = await postConsole('/api/reading', { book: pick });
+    note(r.error ? `换书失败：${r.error}` : `换到《${r.title}》了，从头读`);
+    await pollTerminal();
+  } catch { note('换书失败：书架接口没响应'); }
+});
+
+// 她的画：只显示房间服务里「真的落了盘」的那一张，页面不自己编一张出来。
+// 发画开关是人工总闸；关掉之后她只把画留在画板上，不会往 QQ 发。
+let lastArtworkId = null;
+// 本页第一次拿到画：直接缩略放角上，不要展开。reload 一次就展开 15 秒的话，
+// 每次刷新画面左上角都被一张大卡片糊住（用户：「画画一直挂在演示页上面」）。
+// 只有页面已经在跑、又落了新的画，才展开给人看一眼。
+let artworkLoaded = false;
+// 画卡片的两档：展开（186px，看图/标题）/ 缩略（54px，只留一张小画）。
+// 以前画完就一直展开挂着，挡左上角。现在新画先展开 15 秒，之后自己缩；
+// 点缩略图能再展开，点 × 立刻缩。画本身一直在画板上，缩了不丢。
+let awTimer = 0;
+function setArtworkMini(on) {
+  const el = $('artwork');
+  if (!el) return;
+  if (awTimer) { clearTimeout(awTimer); awTimer = 0; }
+  el.classList.toggle('mini', Boolean(on));
+}
+function peekArtwork() {
+  setArtworkMini(false);
+  awTimer = setTimeout(() => setArtworkMini(true), 15000);
+}
+$('aw-fold').addEventListener('click', () => setArtworkMini(true));
+$('aw-img').addEventListener('click', () => setArtworkMini(!$('artwork').classList.contains('mini')));
+async function pollArtwork() {
+  const btn = $('artwork-share');
+  try {
+    const d = await (await fetch('/api/artwork/latest', { cache: 'no-store' })).json();
+    const on = d.shareEnabled !== false;
+    if (btn) {
+      btn.classList.toggle('on', on);
+      btn.textContent = '发画给我：' + (on ? '开' : '关');
+    }
+    if (!d.ready) {
+      $('artwork').classList.remove('show');
+      lastArtworkId = null;
+      return;
+    }
+    const fresh = lastArtworkId !== d.id;
+    if (fresh) {
+      $('aw-img').src = d.url + '&t=' + encodeURIComponent(d.at);
+      lastArtworkId = d.id;
+    }
+    $('aw-status').textContent = d.shared ? '已经发给你了' : (d.pendingShare ? '还没发' : '收在画板上');
+    $('aw-title').textContent = d.title || '';
+    $('artwork').classList.add('show');
+    if (fresh) {
+      if (artworkLoaded) peekArtwork();     // 页面在跑时新画的一张：展开 15 秒给人看
+      else { setArtworkMini(true); artworkLoaded = true; }  // 首次加载：只留 54px 缩略
+    }
+  } catch {
+    if (btn && !btn.textContent) btn.textContent = '发画给我：开';
+  }
+}
+$('artwork-share').addEventListener('click', async () => {
+  const on = !$('artwork-share').classList.contains('on');
+  try {
+    await postConsole('/api/artwork/setting', { enabled: on });
+    note('发画给我：' + (on ? '开' : '关'));
+    await pollArtwork();
+  } catch { note('发画开关没响应'); }
+});
+
+let lastShown = null;
+let lastPaint = '';let lastStepAt = 0;
+function step() {
+  lastStepAt = Date.now();
+  if (engine) {
+    const now = Date.now();
+    engine.update(now);
+    room?.update(now);
+    const d = engine.diagnostics(now);
+    if (d.cut && d.cut !== cutName) startCut(d.cut);
+
+    if (room && room.awareness && room.awareness !== lastPaint) {
+      // 只记录，不上屏：独白留给「处境」面板，画面不再飘字。
+      lastPaint = room.awareness;
+    }
+
+    const stateLabel = model.states[d.state]?.label || d.state || '—';
+    const clipLabel = d.cut
+      ? (model.cutaways?.[d.cut]?.label || d.cut)
+      : (model.clips[d.clip]?.label || d.clip || '—');
+    const text = stateLabel + (d.busy ? ' · 动作中' : '');
+    if (text !== lastShown) {
+      lastShown = text;
+      $('state').textContent = text;
+      $('state').classList.add('flash');
+      setTimeout(() => $('state').classList.remove('flash'), 420);
+    }
+    const snap = room?.snapshot(now);
+    $('clip').textContent = d.busy ? `片段：${clipLabel}` : clipLabel;
+    $('spot').textContent = snap ? `在${snap.at} · ${snap.light || '没光'}` : '';
+    $('task').textContent = d.task ? `任务：${snap?.taskLabel || d.task}` : '';
+    $('time').textContent = `${adapter.getTime().toFixed(1)}s · 循环 ${d.loops}`;
+    // source='self' 是内驱力下的令：这动作没人指挥，是她自己想去的。
+    // 不标出来的话，画面一动他只会以为是脚本又在跑。
+    const selfMade = d.lastEvent?.source === 'self' ? '（她自己想去的）' : '';
+    // 2026-11-21 去掉「最近输入：xxx」这类调试尾巴（用户：小字没太大意思）。
+    // 只留两种真正影响画面的提示：闸门收不收意图、以及她收到后要等这轮播完。
+    $('event').textContent = d.unlinked
+      ? '闸门：睡着中，不收意图'
+      : (d.pendingAction ? `已收到「${d.pendingAction}」${selfMade}· 等这轮循环播完才动` : '');
+  }
+}
+
+function frame() {
+  step();
+  requestAnimationFrame(frame);
+}
+
+// 壁纸宿主 / 最小化窗口会停 rAF，定时器兜底补步。
+setInterval(() => {
+  if (engine && Date.now() - lastStepAt > 800) step();
+}, 500);
+
+async function boot() {
+  try {
+    model = await (await fetch('./model-v9.json', { cache: 'no-store' })).json();
+    // 环境微光强度：0 就是纯夜戏，0.9 是默认「看得见轮廓」。配置写漏也照样能亮。
+    const ambient = Number(model.room?.ambientLight);
+    document.documentElement.style.setProperty(
+      '--ambient', String(Number.isFinite(ambient) ? Math.max(0, Math.min(1, ambient)) : 0.9));
+    for (const [name, c] of Object.entries(model.clips || {})) {
+      if (!c?.src) continue;
+      clipBySrc.set(normSrc(c.src), { fps: c.fps || 60, role: c.role || null, name });
+    }
+    startBackdrop(model);      // 空房间底片先起：后面所有「等首帧」的缝隙都由它兜着
+    engine = new SheEngine(model, adapter);
+    room = new RoomMind(model);
+    bridge = new TaskBridge(model);
+
+    engine.on(evt => {
+      if (evt.kind === 'move' && evt.auto) return;
+      if (evt.kind === 'task') {
+        if (evt.action === 'start') bridge.start(evt.name);
+        else bridge.stop(evt.name);
+      }
+      room.onEngineEvent(evt);
+    });
+
+    // 先问服务端「她刚才在哪儿」：刷新不该等于「她又躺回床上了」。
+    // 找得回来就直接落到那儿（不重播过渡）；找不回来才从发呆开场。
+    // 人在桌面上时房间这具身体本来就是空的：**不要起 idle**。
+    // 以前这里照样 engine.start()，于是压黑的房间里一直在播发呆循环；
+    // 回屋那一下 applyCarrier 又压一段 come_back，两个片段抢同一个引擎。
+    // 现在出门只用 park() 停表，位置由 resume 里记的 state 说了算。
+    const resumed = await restoreRoom();
+    if (resumed && resumed.at === 'desk') {
+      engine.park();
+    } else if (!resumed || !resumed.state) {
+      engine.start();
+    }
+    window.__she = {
+      engine, model, room, bridge,
+      dispatch, localEvent,
+      link: () => fetch('/api/link').then(r => r.json()),
+      parse: (text) => parseCommand(text, model),
+      snapshot: () => room.snapshot(),
+      memory: () => room.memory.slice()
+    };
+    requestAnimationFrame(frame);
+    await pollLink();
+    pollCommands();
+    setInterval(pollLink, 500);
+    // 轮询留作兜底（长连接断了也还能取到命令），间隔放大到 1.5 秒。
+    setInterval(pollCommands, 1500);
+    // 长连接一开，命令就走推送这条路；页面在后台被节流也不影响。
+    openStream();
+    // 载体兜底轮询：SSE 断过 / 服务重启过 / 事件正好落在重连的空档里，
+    // 页面就会一直以为自己该是暗的（或者一直亮着）。这条每 5 秒对一次，
+    // 便宜、幂等（状态没变就什么都不做），但它保证「灯」不会长期停在错的那边。
+    setInterval(syncCarrier, 5000);
+    setInterval(reportTelemetry, 2000);
+    // 状态一变就补一次上报。发消息门控要等「手机举到脸前」才放行，
+    // 只靠 2 秒一拍的话，每次回话都白等 1~2 秒（他会觉得「说了半天才发出来」）。
+    // 只在真的变了才发请求，稳态下一条都不多发。
+    let lastReportedState = null;
+    setInterval(() => {
+      const st = engine ? engine.state : null;
+      if (!st || st === lastReportedState) return;
+      const first = lastReportedState === null;
+      lastReportedState = st;
+      if (!first) reportTelemetry();
+    }, 250);
+    setInterval(pollAwareness, 3000);
+    setInterval(pollTerminal, 4000);
+    setInterval(pollArtwork, 4000);
+    reportTelemetry();
+    pollAwareness();
+    pollTerminal();
+    pollArtwork();
+    // 页面切回前台 / 窗口重新获得焦点：立刻补一次上报和取命令。
+    // 切后台或被别的窗口盖住时，浏览器会把上面这些 setInterval 压到几十秒一次，
+    // 回来时别等下一拍 —— 她刚从画板收笔、正要去手机，这一下能省掉好几秒的「没反应」。
+    let lastFlushAt = 0;
+    const flush = () => {
+      if (document.hidden) return;
+      lastFlushAt = Date.now();
+      step();                          // 前台补拍：后台欠下的那几段动作链一次追上
+      reportTelemetry();
+      pollCommands();
+      pollAwareness();
+      syncCarrier();                   // 回到前台先对一次「她还在不在这间屋里」
+      if (!stream) openStream();       // 从后台回来顺手把断掉的长连接接上
+    };
+    document.addEventListener('visibilitychange', flush);
+    window.addEventListener('focus', flush);
+    // 被别的窗口「盖住」（不是最小化）时，浏览器不会发 visibilitychange，也未必给 focus，
+    // 只把 setInterval / rAF 压到一分钟一次 —— 那期间灯要是停在错的一边（或者她刚回来
+    // 还没落位），就得干等最多一分钟。人一旦在窗口上动鼠标 / 点一下，说明它已经在眼前，
+    // 立刻补一拍就行。8 秒的坎是给「连续移动鼠标」用的，不然每秒都在补。
+    const nudge = () => { if (Date.now() - lastFlushAt > 8000) flush(); };
+    document.addEventListener('pointerdown', nudge, { passive: true });
+    document.addEventListener('pointermove', nudge, { passive: true });
+    // 2026-11-15 22:10 改：不主动关流。pagehide 在后台冻结 / BFCache 时也会触发，
+    // 旧版一关，后台页面就没有长连接了，命令只能等被节流的轮询；服务端 45 秒 TTL
+    // 本来就够判断页面真关了。回来时无条件补开，别只认 BFCache 的 persisted。
+    window.addEventListener('pageshow', () => { if (!stream) openStream(); });
+    onHostCommand(data => { if (data.type === 'command') dispatch(data.text ?? data); });
+  } catch (error) {
+    fail(error);
+  }
+}
+
+boot();
+</script>
+</body>
+</html>

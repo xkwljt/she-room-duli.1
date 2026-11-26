@@ -1,0 +1,206 @@
+{
+  "version": 8,
+  "defaultState": "idle",
+  "source": "assets/loop.mp4（原片前 63 秒，一整轮）+ 桌面/镜头 里用户手工裁好的三段",
+  "timeline": "躺着发呆 0-4.8 │ 拿手机 4.8-10.9 │ 看手机 11.0-13.3 │ 放下手机躺平 13.4-17.8 │ 坐起 17.8-20.4 │ 床上坐着 20.4-26.4 │ 去书桌 26.4-37.9 │ 书桌 37.9-44.8 │ 走回床边 44.8-52.4 │ 上床躺好 52.4-55.6 │ 关灯静卧 55.6-62.9 → 接回 0s",
+
+  "_design": "v8 原则：① 三个稳定状态（躺着发呆 / 看手机 / 书桌），其余全是过渡；② 状态之间一律走完整过渡链，禁止硬切；③ 循环态播满一轮回到衔接帧后才允许切走（engine 保证）；④ 每个衔接点都做过帧级校验，数值写在 note 里；⑤ 看手机是会话态（她说完话 4 秒后自己放下手机回发呆，等不到回话 90 秒兜底），书桌是任务态（不自动回，要你说休息）；⑥ 她知道自己有一个房间（见 room）",
+
+  "cutaways": {
+    "look": {
+      "type": "effect",
+      "kind": "push",
+      "ms": 1400,
+      "scale": 1.055,
+      "label": "注意到你",
+      "note": "电脑前收到消息时的反应：镜头轻推，不切场景、不改变位置"
+    }
+  },
+
+  "clips": {
+    "idle": {
+      "src": "assets/idle.mp4", "loop": true, "at": [0.0, 4.8], "label": "躺着发呆",
+      "user": true,
+      "note": "★用户裁剪。原片 0.0-4.8：躺着、手机平放在床面亮着、身体几乎不动。首尾差 2.14 无缝循环。注意：这是发呆，不是看手机 —— 手机没被举起来"
+    },
+    "grab": {
+      "src": "assets/grab.mp4", "loop": false, "at": [4.8, 10.9], "label": "拿手机",
+      "user": true,
+      "note": "★用户裁剪。原片 4.8-10.9：从躺着发呆到把手机举到脸前。首帧接 idle 末帧（差 1.64），末帧接 phone 首帧（差 1.72）"
+    },
+    "phone": {
+      "src": "assets/phone.mp4", "loop": true, "at": [11.0, 13.3], "label": "看手机",
+      "user": true,
+      "note": "★用户裁剪。原片 11.0-13.3：举着手机看、屏幕照亮脸。首尾差 1.95 无缝循环"
+    },
+    "grab_rev": {
+      "src": "assets/grab_rev.mp4", "loop": false, "at": [10.9, 4.8], "label": "放下手机回到发呆",
+      "note": "grab 倒放。看手机 -> 发呆 的过渡：手机放回床面、躺回发呆姿势。首帧接 phone 末帧（差 2.49），末帧接 idle 首帧（差 2.38）"
+    },
+    "prone_down": {
+      "src": "assets/prone_down.mp4", "loop": false, "at": [13.4, 17.8], "label": "放下手机、躺平",
+      "note": "看手机 -> 坐起/去书桌 的必经过渡。首帧接 phone 末帧（差 1.75）"
+    },
+    "sit_up": {
+      "src": "assets/sit_up.mp4", "loop": false, "at": [17.8, 20.4], "label": "坐起来",
+      "note": "19.0s 台灯同时亮"
+    },
+    "sit": {
+      "src": "assets/sit.mp4", "loop": false, "at": [20.4, 25.2], "label": "坐起后坐一会儿",
+      "note": "末帧 25.2 接 to_desk 首帧 26.4（差 2.63）。★关键：不能用 20.4 直接接 to_desk，那会差 8.88 = 硬跳"
+    },
+    "to_desk": {
+      "src": "assets/to_desk.mp4", "loop": false, "at": [26.4, 37.9], "label": "起身走到书桌",
+      "note": "含下床动作，所以不需要额外补下床动画（用户给的 AI 生成下床参考帧间跳跃太大，未采用）"
+    },
+    "desk": {
+      "src": "assets/desk.mp4", "loop": true, "at": [37.9, 41.9], "label": "书桌前用电脑",
+      "note": "窗口逐帧搜出来的：37.9-41.9 首尾差 1.89（无缝）；原用 37.9-44.8 全段是 4.49（轻微），循环每圈都经过所以改短了"
+    },
+    "desk_out": {
+      "src": "assets/desk_out.mp4", "loop": false, "at": [41.9, 44.8], "label": "起身离开书桌",
+      "note": "补上 desk 循环窗口（止于 41.9）到 to_bed（起于 44.8）之间的 2.9s，避免离开书桌时跳过一段"
+    },
+    "to_bed": {
+      "src": "assets/to_bed.mp4", "loop": false, "at": [44.8, 52.4], "label": "走回床边"
+    },
+    "get_on_bed": {
+      "src": "assets/get_on_bed.mp4", "loop": false, "at": [52.4, 55.6], "label": "爬上床躺好",
+      "note": "原片本来就有的一段上床动画。与 to_bed 末帧差 4.47（轻微）"
+    },
+    "lie_settle": {
+      "src": "assets/lie_settle.mp4", "loop": false, "at": [55.6, 62.9], "label": "躺好 · 关灯",
+      "note": "末帧 62.9 接回 idle 首帧 0.0（差 3.15）—— 原片闭环，所以'下机回床上'整段可以原样用"
+    },
+    "get_off_bed": {
+      "src": "assets/get_off_bed.mp4", "loop": false, "at": [55.6, 52.4], "label": "下床坐起来",
+      "note": "get_on_bed 倒放。备用：to_desk 已含下床，正常路径用不到"
+    }
+  },
+
+  "states": {
+    "idle":  { "clip": "idle",  "label": "躺着发呆", "spot": "bed",  "kind": "rest" },
+    "phone": { "clip": "phone", "label": "看手机",   "spot": "bed",  "kind": "session",
+               "note": "QQ 消息触发，循环到下一条消息或指令。会话态：她把这句说完之后再 4 秒才放下手机（等不到回话最多举 90 秒）" },
+    "desk":  { "clip": "desk",  "label": "电脑前面", "spot": "desk", "kind": "task",
+               "note": "任务态：刷抖音这类事不会自己停，要你说休息才回床上" }
+  },
+
+  "paths": {
+    "_note": "键是 状态->目标状态。必须按链走完，禁止床上↔书桌硬切。每个衔接点都做过帧级校验",
+    "idle->phone":  ["grab"],
+    "phone->idle":  ["grab_rev"],
+    "idle->desk":   ["sit_up", "sit", "to_desk"],
+    "phone->desk":  ["prone_down", "sit_up", "sit", "to_desk"],
+    "desk->idle":   ["desk_out", "to_bed", "get_on_bed", "lie_settle"]
+  },
+
+  "autonomy": {
+    "_note": "没人说话的时候她自己会做什么。只对会话态（phone）生效：从她最后一次说完话（outbound）算起 idleAfterMs 之后才放下手机回发呆 —— 不从收到消息算，因为举手机本身就要十来秒。maxHoldMs 是兜底：进了会话态一直等不到任何 outbound（被闸门拦下、桥接没上报）也不能举着手机发呆。书桌是任务态，不在这里 —— 刷抖音不会自己停，要你说休息。回归同样要等当前循环播满一轮回到衔接帧才动，不会半路打断。",
+    "idleAfterMs": 4000,
+    "maxHoldMs": 90000,
+    "applyTo": ["phone"],
+    "target": "idle",
+    "label": "没人说话，放下手机"
+  },
+
+  "commands": {
+    "_note": "零 token 中文意图解析：把一句话变成一个事件。按数组顺序判，越靠前优先级越高（所以'别刷了'先于'刷抖音'）。any 里命中一个就得分；boost 命中额外加分，但同一条意图的 boost 只取最高一次、不叠加。带否定的说法（unless 里的词）不往书桌引 —— 宁可漏判（她不动），不要误判（她突然走开）。harness 也可以直接发结构化事件 {type,task}，不用走这里。",
+    "unless": ["不要", "不用", "别", "不想", "先别", "没打算"],
+    "intents": [
+      {
+        "type": "rest", "task": null, "label": "回床上休息",
+        "any": ["休息", "歇", "躺", "回床", "床上", "睡觉", "睡吧", "别刷", "别看", "别玩", "够了", "停", "别弄", "关掉", "关机", "下机", "算了"]
+      },
+      {
+        "type": "desk", "task": "douyin", "label": "去电脑前刷抖音",
+        "any": ["抖音", "dy", "刷视频", "刷会", "刷一会", "看点视频", "看会视频", "短视频"],
+        "boost": ["电脑", "桌上", "开机", "开电脑", "上机"]
+      },
+      {
+        "type": "desk", "task": null, "label": "去电脑前",
+        "any": ["电脑", "上机", "开机", "书桌", "上网", "玩会", "打游戏"]
+      },
+      {
+        "type": "phone", "task": null, "label": "看手机",
+        "any": ["手机", "看消息", "回消息", "消息", "qq"]
+      }
+    ]
+  },
+
+  "plugins": {
+    "_note": "书桌上的任务要联动外部插件（比如 harness 里的刷抖音插件）。请求走两条路：① 页面 postMessage 给宿主窗口；② serve.mjs 的 /api/task 队列（插件自己来拉，或配置 PLUGIN_URL 由 serve 转发）。两条都不通也不影响演出，她照样坐到书桌前。",
+    "douyin": {
+      "label": "刷抖音",
+      "start": "task.start",
+      "stop": "task.stop",
+      "stateClip": "desk",
+      "note": "她在书桌前循环时，插件同步刷；你说休息 → 插件停 → 她走回床上"
+    }
+  },
+
+  "room": {
+    "_note": "★最关键的一层：她知道自己有一个房间。房间不是背景板 —— 有床、有书桌，有光和没光的地方。她记得以前这里整片是黑的。她只有这几个动作，但她知道从床走到书桌要多久，知道哪边现在亮着。这一层会 (a) 在屏幕上落一行她的觉察，(b) 通过 window.__she.room / GET /api/room 暴露出去，让 harness 里的 LLM 能直接读着替她说话。",
+
+    "name": "她的房间",
+    "spots": {
+      "bed": {
+        "label": "床",
+        "states": ["idle", "phone"],
+        "light": "手机屏那一小块光",
+        "note": "房间原本的光就是从这里开始的"
+      },
+      "desk": {
+        "label": "书桌",
+        "states": ["desk"],
+        "light": "台灯",
+        "note": "后来才亮起来的地方"
+      }
+    },
+    "memory": [
+      "这个房间以前是黑漆漆的一片，什么都看不见。",
+      "后来床这边先亮起来 —— 是手机屏那一小块。",
+      "再后来书桌那边也有了光，她才知道房间有多大。",
+      "她只有这几个动作，但她知道从床走到书桌要多久。"
+    ],
+
+    "awareness": {
+      "_note": "键是 从->到，或 *（兜底）。$t 会替换成任务名。写的是她的内心，不是解说词：短、克制、只说她此刻能感知到的东西。",
+      "*->idle": "躺回来。房间又只剩床这一小块光了。",
+      "idle->phone": "手机举到脸前，那一小块光就跟着她走。",
+      "phone->idle": "手机放回床面，光落回原处。",
+      "idle->desk": "起身往书桌那边走 —— 那边以前也是黑的。",
+      "phone->desk": "放下手机，起身往书桌那边走。",
+      "desk->idle": "灯关掉。走回床上，房间又暗下来。",
+      "enter:desk": "书桌这边的灯亮了。她坐下来。",
+      "enter:phone": "她把手机举起来。",
+      "enter:idle": "躺回床上。这里一直是她的位置。",
+      "task:douyin": "她开始刷$t。屏幕的光一下一下地换。",
+      "auto:idle": "没人说话了。她把手机放下，回到躺着。",
+      "quiet:idle": "没人说话的时候，她就只是躺着。房间还是这个房间。"
+    },
+
+    "quiet": {
+      "_note": "一直没人理她时，隔一段时间冒出来的一句。也是她对房间的确认。",
+      "afterMs": 45000,
+      "repeatMs": 60000,
+      "lines": [
+        "房间还是这个房间。以前这里整片是黑的。",
+        "她躺着，听不出房间有多大。但她知道书桌在那边。",
+        "手机屏这一小块光还亮着。这是她最早有的光。"
+      ]
+    }
+  },
+
+  "presence": {
+    "url": "/api/presence",
+    "pollMs": 500,
+    "phoneCooldownMs": 1500,
+    "phoneTarget": "phone",
+    "phonePaths": {
+      "_note": "收到消息时从哪个状态出发、先播哪几段过渡。desk 不在此列：电脑前只推镜，不切场景",
+      "idle": ["grab"]
+    },
+    "_note": "看手机 = phone（举着手机、屏幕照亮脸）。躺着发呆收到消息走 grab 拿手机；已在看手机就只推镜；电脑前只推镜。所有切换都要等当前循环播满一轮回到衔接帧（engine 保证）"
+  }
+}

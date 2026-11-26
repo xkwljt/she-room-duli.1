@@ -1,0 +1,13 @@
+{
+  "name": "qq-meme-channel",
+  "version": "0.1.0",
+  "description": "QQ meme delivery channel: provides the companionQq service (sendImage/isOnline) that dsh-meme consumes, forwarding local image paths to the qq-bridge console API",
+  "type": "module",
+  "main": "./lib/index.js",
+  "license": "MIT",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}
